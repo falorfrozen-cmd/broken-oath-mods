@@ -1,0 +1,19 @@
+// Example of a native plugin mod. ExamplePlugin.dll is built from sdk\example\ExamplePlugin.c
+// with sdk\dml_plugin.h. The player must tick "Allow native code" before it is loaded.
+// Like every Broken Oath mod it only runs for an offline hero.
+{
+  "schema": 1,
+  "id": "example-plugin",
+  "name": { "en": "Example: Native plugin", "tr": "Örnek: Native eklenti" },
+  "version": "1.0.0",
+  "author": "Broken Oath Mod Loader",
+  "description": {
+    "en": "A tiny C plugin for mod makers: reports where you are and keeps mana full while its toggle is on (offline heroes only).",
+    "tr": "Mod yapanlar için küçük bir C eklentisi: nerede olduğunu söyler ve aç/kapa açıkken manayı dolu tutar (yalnızca çevrim dışı kahramanlar)."
+  },
+  "plugin": "ExamplePlugin.dll",
+  "controls": [
+    { "id": "mana", "type": "toggle", "label": { "en": "Keep mana full", "tr": "Manayı dolu tut" }, "default": false },
+    { "id": "where", "type": "button", "label": { "en": "Where am I?", "tr": "Neredeyim?" }, "actions": [ { "plugin": "where" } ] }
+  ]
+}

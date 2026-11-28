@@ -1,0 +1,10 @@
+# build outputs and release archives
+build/
+dist/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+release/screens/*.png
+__pycache__/

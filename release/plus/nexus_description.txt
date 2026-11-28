@@ -1,0 +1,85 @@
+[center][size=6][b]Broken Oath Plus[/b][/size]
+[size=3]46 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
+[size=3][color=#ff9900][b]Requires the Broken Oath Mod Loader[/b][/color][/size][/center]
+
+[size=4][b]What is it?[/b][/size]
+Broken Oath Plus adds a tab to the Mod Loader's F7 panel. Everything is changed with sliders and checkboxes [b]while you play[/b], and every value goes back to the game's own the moment you switch an option or the mod off.
+
+[size=4][b][color=#ff9900]Offline heroes only[/color][/b][/size]
+The mod works [b]only for offline heroes[/b] (solo or offline co-op). With an online hero — ladders, player market, online leagues — it does nothing. It never changes the game's files.
+
+[size=4][b]Progress[/b][/size]
+[list]
+[*]Experience and gem experience multipliers
+[*]No over-level XP penalty, no experience loss on death
+[*]Free passive tree refunds
+[*]Gems level off the skill bar, lower gem attribute requirements
+[/list]
+
+[size=4][b]Loot & Craft[/b][/size]
+[list]
+[*]Item drops and item rarity
+[*]Primal unique chance, shorter pity timers
+[*]Gem drops, rune / jewel / socket drops
+[*]Gold (bigger gold piles — the game's own wallet check stays happy)
+[*]Crafting materials
+[*][b]Unlimited Forge Potential[/b] — keep crafting on any item
+[*]Cheaper rune crafting
+[/list]
+
+[size=4][b]Hero[/b][/size]
+[list]
+[*]Movement speed (slows and dashes still work), move speed while channelling
+[*]Dodge cooldown, skill cooldowns
+[*]Skill mana cost, mana regeneration, mana on hit
+[*]Life regeneration, energy shield recharge, leech rate
+[*]Smaller area resistance penalty, higher resistance caps (never above 90)
+[/list]
+
+[size=4][b]Enemies[/b][/size]
+[list]
+[*]Monster life and damage — easier or harder
+[*]Boss enrage timer or no enrage at all, longer boss attack wind-up
+[/list]
+
+[size=4][b]Endgame[/b][/size]
+[list]
+[*][b]Rupture progress[/b] — fewer kills to open the boss
+[*]Monster density
+[*]Essence orb pickup radius
+[*]Sigil drops, sigils don't shatter when you die
+[*]Endgame currencies (Core and Robo sigils, Pinnacle fragments, red shards, sigil pouch)
+[*]Riven Atlas: no deathless clear needed
+[*][b]Settler Wagon refresh for 1 gold[/b], cheaper Settler Wagon prices
+[/list]
+
+[size=4][b]Effects[/b][/size]
+[list]
+[*]Screen shake and camera kick, hit-stop, slow motion on boss kills and big loot
+[/list]
+
+The panel has six tabs, a search box, per-tab reset and highlights every option you changed. Right-click a value to set it back.
+
+[size=4][b]Installation[/b][/size]
+[list=1]
+[*]Install the [b]Broken Oath Mod Loader[/b] first.
+[*]Download this mod and extract it into the game folder [i]Broken Oath Playtest[/i].
+     You should end up with [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus\BrokenOathPlus.dll[/i].
+[*]In game, with an offline hero, press [b]F7[/b] → [b]Mods[/b] → tick [b]Broken Oath Plus[/b] and [b]Allow native code[/b].
+[/list]
+
+[size=4][b]Uninstall[/b][/size]
+Switch it off in the Mods tab, then delete [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus[/i].
+Note: [b]Unlimited Forge Potential[/b] refills the items themselves, so refilled items stay refilled after you uninstall.
+
+[size=4][b]Good to know[/b][/size]
+[list]
+[*]Broken Oath is still a [b]playtest[/b]. After a game update an option may stay idle until the mod is updated; it never applies a value it cannot verify.
+[*]Loot and rule changes reach new drops; some (rupture progress, density) apply from the next rupture.
+[*]If you use big multipliers, consider switching off [i]Settings → Share play data online[/i] in the game.
+[*]Every file was scanned on VirusTotal: 0 detections.
+[*]Made with AI assistance. MIT License. Uses Dear ImGui (MIT license).
+[/list]
+
+[size=4][b]Source code[/b][/size]
+The full source of the Mod Loader, Broken Oath Plus and the plugin SDK is on GitHub under the MIT License: [url=https://github.com/falorfrozen-cmd/broken-oath-mods]github.com/falorfrozen-cmd/broken-oath-mods[/url]

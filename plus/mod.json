@@ -1,0 +1,14 @@
+// Broken Oath Plus - progression, loot and quality of life for OFFLINE heroes.
+// Needs the Broken Oath Mod Loader. In the Mods tab: switch it on and tick "Allow native code".
+{
+  "schema": 1,
+  "id": "brokenoath-plus",
+  "name": "Broken Oath Plus",
+  "version": "0.6.0",
+  "author": "Broken Oath Mod Loader",
+  "description": {
+    "en": "For offline heroes (solo or offline co-op), 46 options: experience, gold, gem experience, crafting materials, endgame currencies, unlimited Forge Potential, movement speed, item drops and rarity, gem/rune/primal/sigil drops, rupture progress and density, monster life/damage, regeneration, mana cost, skill cooldowns, resistances, dodge, screen shake, hit-stop, boss enrage and wind-up, 1-gold Settler Wagon refresh and prices, and more. Does nothing for online heroes and never changes the game's files; every value goes back when it is off.",
+    "tr": "Çevrim dışı kahramanlar için (tek başına ya da çevrim dışı ortak oyun) 46 seçenek: deneyim, altın, taş deneyimi, zanaat malzemeleri, endgame para birimleri, sınırsız Forge Potential, hareket hızı, eşya miktarı ve nadirliği, taş/rune/primal/sigil düşmesi, rupture ilerlemesi ve yoğunluğu, canavar can/hasarı, yenilenme, mana maliyeti, yetenek bekleme süreleri, dirençler, kaçınma, ekran sarsıntısı, hit-stop, boss öfkesi ve hazırlık süresi, 1 altın Yerleşimci Arabası yenilemesi ve fiyatları ve daha fazlası. Çevrim içi kahramanlarda hiçbir şey yapmaz, oyun dosyalarını değiştirmez; kapatınca bütün değerler geri gelir."
+  },
+  "plugin": "BrokenOathPlus.dll"
+}
