@@ -1,6 +1,6 @@
 [center][size=6][b]Broken Oath Plus[/b][/size]
 [size=3]46 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
-[size=3][color=#ff9900][b]Requires the Broken Oath Mod Loader[/b][/color][/size][/center]
+[size=3][color=#ff9900][b]Requires the [url=https://www.nexusmods.com/mods/1?game_id=11287]Broken Oath Mod Loader[/url][/b][/color][/size][/center]
 
 [size=4][b]What is it?[/b][/size]
 Broken Oath Plus adds a tab to the Mod Loader's F7 panel. Everything is changed with sliders and checkboxes [b]while you play[/b], and every value goes back to the game's own the moment you switch an option or the mod off.
@@ -62,7 +62,7 @@ The panel has six tabs, a search box, per-tab reset and highlights every option 
 
 [size=4][b]Installation[/b][/size]
 [list=1]
-[*]Install the [b]Broken Oath Mod Loader[/b] first.
+[*]Install the [url=https://www.nexusmods.com/mods/1?game_id=11287]Broken Oath Mod Loader[/url] first.
 [*]Download this mod and extract it into the game folder [i]Broken Oath Playtest[/i].
      You should end up with [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus\BrokenOathPlus.dll[/i].
 [*]In game, with an offline hero, press [b]F7[/b] → [b]Mods[/b] → tick [b]Broken Oath Plus[/b] and [b]Allow native code[/b].
