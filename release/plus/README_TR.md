@@ -1,14 +1,14 @@
-# Broken Oath Plus 0.6.1
+# Broken Oath Plus 0.7.0
 
-Broken Oath (playtest) **çevrim dışı kahramanları** için 46 seçenek; Mod Loader'ın F7
+Broken Oath (playtest) **çevrim dışı kahramanları** için 51 seçenek; Mod Loader'ın F7
 panelinde tek bir sekmede. **Broken Oath Mod Loader** gerekir.
 
 Sekmeler: **Gelişim** (XP, taş XP, cezalar, sıfırlama, taş şartları), **Ganimet & Zanaat**
 (düşme, nadirlik, primal, pity, taşlar, rune'lar, altın, malzeme, sınırsız Forge
-Potential, rune işleme altını), **Kahraman** (hareket, bekleme süreleri, mana, yenilenme,
+Potential, rune işleme altını), **Kahraman** (hareket, bekleme süreleri, dönen yeteneklerde sınırsız alan, mana, yenilenme,
 enerji kalkanı, leech, dirençler), **Düşmanlar** (canavar can/hasar, boss öfkesi ve
 hazırlık süresi), **Oyun sonu** (rupture ilerlemesi, yoğunluk, özüt küreleri, sigiller,
-endgame para birimleri, Riven Atlas, Yerleşimci Arabası 1 altın yenileme ve fiyatlar),
+endgame para birimleri, Rivenstone şansı ve miktarı, Dragonling ve Atlas puanları, Riven Atlas, Yerleşimci Arabası 1 altın yenileme ve fiyatlar),
 **Efektler** (ekran sarsıntısı, hit-stop, yavaş çekim). Arama kutusu, sekme başına
 sıfırlama, varsayılana dönmek için değere sağ tık.
 

@@ -46,6 +46,8 @@ struct Settings {
     float primal = 1.f, pity = 1.f, shake = 1.f, hitStop = 1.f, enrage = 1.f, noEnrage = 0.f, windUp = 1.f;
     float noDeathless = 0.f, gemReq = 1.f, sigilDrops = 1.f, cooldown = 1.f, channelMove = 1.f;
     float gemsOffBar = 0.f, noXpPenalty = 0.f, freeRespec = 0.f, noSlowMo = 0.f;  // toggles (0/1)
+    // v0.7
+    float rivenstone = 1.f, spinArea = 0.f, dragonPoints = 0.f, atlasPoints = 0.f, rivenAmount = 1.f;
 } g_cfg;
 std::atomic<bool> g_dirty{false};  // set by the panel thread, saved by the game thread
 
@@ -101,6 +103,11 @@ SettingDef g_defs[] = {
     {L"SigilDrops", &g_cfg.sigilDrops, 1.f, 5.f, 1.f},
     {L"SkillCooldowns", &g_cfg.cooldown, 0.25f, 1.f, 1.f},
     {L"ChannelMoveSpeed", &g_cfg.channelMove, 1.f, 1.75f, 1.f},
+    {L"RivenstoneChance", &g_cfg.rivenstone, 1.f, 1000.f, 1.f},
+    {L"UncappedSpinArea", &g_cfg.spinArea, 0.f, 1.f, 0.f},
+    {L"DragonlingPoints", &g_cfg.dragonPoints, 0.f, 60.f, 0.f},
+    {L"AtlasPoints", &g_cfg.atlasPoints, 0.f, 170.f, 0.f},
+    {L"RivenstoneAmount", &g_cfg.rivenAmount, 1.f, 20.f, 1.f},
 };
 
 std::wstring IniPath() { return ModDir() + L"BrokenOathPlus.ini"; }
@@ -304,6 +311,11 @@ struct MapTopup {
     uint8_t owner[16] = {};
     std::unordered_map<std::string, double> last, carry;
     long long added = 0;
+    bool primed = false;  // the map was read once for this owner: a key that appears later starts at 0
+    bool newFromZero = false;  // (materials only: a gem or item key may arrive with a value)
+    // a key with its own multiplier instead of the map's (e.g. "rivenstone" in the materials)
+    const char* specialKey = nullptr;
+    double specialMult = 1.0;
 
     explicit MapTopup(const char* w) : what(w) {}
 
@@ -350,6 +362,7 @@ struct MapTopup {
             last.clear();
             carry.clear();
             added = 0;
+            primed = false;
         }
         struct Ctx {
             MapTopup* self;
@@ -361,13 +374,15 @@ struct MapTopup {
                 auto* c = static_cast<Ctx*>(u);
                 MapTopup& m = *c->self;
                 std::string key = m.Key(e);
-                if (key.empty()) return;
+                if (key.empty() || key.rfind("atlas:", 0) == 0) return;  // Riven Atlas counters, not loot
                 uint8_t* va = e + m.valOff;
                 double now = ReadNum(va, m.valType);
                 auto it = m.last.find(key);
-                if (it != m.last.end() && now > it->second && c->mult > 1.0001) {
+                double mult = (m.specialKey && key == m.specialKey) ? m.specialMult : c->mult;
+                double before = it != m.last.end() ? it->second : (m.primed && m.newFromZero ? 0.0 : now);
+                if (now > before && mult > 1.0001) {
                     double& cr = m.carry[key];
-                    cr += (now - it->second) * (c->mult - 1.0);
+                    cr += (now - before) * (mult - 1.0);
                     bool integer = m.valType == "IntProperty" || m.valType == "Int64Property";
                     double extra = integer ? std::floor(cr) : cr;
                     cr -= extra;
@@ -380,9 +395,73 @@ struct MapTopup {
                 m.last[key] = now;
             },
             &ctx);
+        primed = true;
     }
 };
 MapTopup g_gemTrack("gem xp"), g_mats("materials");
+
+// ---------------------------------------------------------------------------
+// Riven Atlas points. The league wallet keeps the account's best "atlas:rl" (Rupture Level),
+// "atlas:lord" (Lord tier level) and "atlas:tier" (Riven Tier); the Atlas counts
+//   1 per 5 Rupture Levels from 80 to 200 + 2 per Lord tier (80, 130, 180 ...) + Riven Tiers
+// from the better of the hero's own and these values. Raising "atlas:lord" gives the Atlas at
+// least the points asked for. It is the account's progress: it stays.
+// ---------------------------------------------------------------------------
+
+// Points options write lasting progress, so a value counts only after it has stayed the same
+// for 2 seconds: dragging a slider past 60 on the way to 20 must not leave 60 behind.
+struct Settled {
+    float seen = -1.f;
+    DWORD since = 0;
+    int Value(float v) {
+        DWORD now = GetTickCount();
+        if (v != seen) seen = v, since = now;
+        return now - since >= 2000 ? (int)(v + 0.5f) : 0;
+    }
+};
+Settled g_dragonSettle, g_atlasSettle;
+int g_atlasLogged = -1;
+
+int AtlasRlPoints(int rl) { return rl < 80 ? 0 : (std::min(rl, 200) - 80) / 5 + 1; }
+int AtlasLordPoints(int lord) { return lord < 80 ? 0 : ((lord - 80) / 50 + 1) * 2; }
+
+void TickAtlas(uint8_t* stash) {
+    int want = g_atlasSettle.Value(g_cfg.atlasPoints);
+    if (want <= 0 || !g_mats.ok || g_mats.valType != "IntProperty") return;
+    struct Found {
+        int32_t* rl = nullptr;
+        int32_t* lord = nullptr;
+    } f;
+    ue::ForEachSparseElement(
+        stash + g_mats.off, g_mats.stride,
+        [](uint8_t* e, void* u) {
+            auto* f = static_cast<Found*>(u);
+            std::string k = g_mats.Key(e);
+            if (k == "atlas:rl") f->rl = reinterpret_cast<int32_t*>(e + g_mats.valOff);
+            if (k == "atlas:lord") f->lord = reinterpret_cast<int32_t*>(e + g_mats.valOff);
+        },
+        &f);
+    int32_t rl = 0, lord = 0;
+    if (f.rl && !Read(f.rl, rl)) return;
+    if (f.lord && !Read(f.lord, lord)) return;
+    if (rl < 0 || rl > 100000 || lord < 0 || lord > 1000000) return;
+    int have = AtlasRlPoints(rl) + AtlasLordPoints(lord);
+    if (have >= want) return;
+    int32_t* at = nullptr;
+    int32_t v = 0;
+    if (f.lord) {  // Lord tiers: 2 points each
+        int tiers = (want - AtlasRlPoints(rl) + 1) / 2;
+        at = f.lord, v = 80 + 50 * (tiers - 1);
+        if (v <= lord) return;
+    } else if (f.rl && rl < 200) {  // no Lord broken yet: Rupture Levels up to 200 (25 points)
+        at = f.rl, v = std::min(200, 80 + 5 * (want - 1));
+        if (v <= rl) return;
+    }
+    if (at && SafeWrite(at, &v, sizeof(v)) && g_atlasLogged != want) {
+        g_atlasLogged = want;
+        Log("atlas: points %d -> at least %d (%s %d)", have, want, at == f.lord ? "atlas:lord" : "atlas:rl", v);
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Forge Potential: an item's Potential left is its maximum minus BOItemInstance.ForgeSpent.
@@ -437,6 +516,34 @@ void TickForge(uint8_t* rec, void* stash) {
     RawArr tabs{};
     if (!Read((uint8_t*)stash + g_forge.tabs, tabs) || tabs.num <= 0 || tabs.num > 64 || !LooksLikePtr(tabs.data)) return;
     for (int t = 0; t < tabs.num; ++t) RefillItems(tabs.data + (size_t)t * g_forge.tabSize + g_forge.tabItems);
+}
+
+// ---------------------------------------------------------------------------
+// Dragonling points. Ascension 2.0 counts the points a Dragonling has earned as
+//   max(record.DragonlingKept112, Dragon Ruptures at or below the hero's best Rupture Level + ...)
+// (DragonlingKept112 keeps what a hero earned before 2.0). Raising that floor gives the
+// Dragonling at least that many points; it is saved with the hero like any other progress.
+// ---------------------------------------------------------------------------
+int g_keptOff = -2;  // -2 not resolved, -1 missing
+int g_dragonLogged = -1;
+
+void TickDragonling(uint8_t* rec) {
+    int want = g_dragonSettle.Value(g_cfg.dragonPoints);
+    if (want <= 0) return;
+    if (g_keptOff == -2) {
+        void* rs = ue::FindObject("BOCharacterRecord", ue::FindClass("ScriptStruct"));
+        auto pi = rs ? ue::FindProperty(rs, "DragonlingKept112") : ue::PropInfo{};
+        g_keptOff = (pi && pi.type == "IntProperty") ? pi.offset : -1;
+        Log("dragonling: %s", g_keptOff >= 0 ? "points floor found" : "DragonlingKept112 not found");
+    }
+    if (g_keptOff < 0) return;
+    int32_t cur = 0;
+    if (!Read(rec + g_keptOff, cur) || cur < 0 || cur > 1000 || cur >= want) return;
+    int32_t v = want;
+    if (SafeWrite(rec + g_keptOff, &v, sizeof(v)) && g_dragonLogged != want) {
+        g_dragonLogged = want;
+        Log("dragonling: points raised from %d to %d", cur, want);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -633,9 +740,16 @@ void Tick() {
             uint8_t leagueId[16] = {};
             memcpy(leagueId, id, 16);
             leagueId[15] ^= 0x5A;  // a different owner tag than the hero's gem tracker
-            if (g_mats.Resolve(g_lay.stashSaveClass, "WalletMats")) g_mats.Tick((uint8_t*)stash, leagueId, g_cfg.matsMult);
+            if (g_mats.Resolve(g_lay.stashSaveClass, "WalletMats")) {
+                g_mats.newFromZero = true;
+                g_mats.specialKey = "rivenstone";
+                g_mats.specialMult = g_cfg.rivenAmount;
+                g_mats.Tick((uint8_t*)stash, leagueId, g_cfg.matsMult);
+                TickAtlas((uint8_t*)stash);
+            }
         }
         TickForge(rec, FindWallet(rec));
+        TickDragonling(rec);
         TickCurrencies(rec, id, g_cfg.currencies);
         snap.level = ReadOr<int32_t>(rec + g_lay.summary + g_lay.level, 0);
         snap.hero = HeroName(rec);
@@ -658,6 +772,8 @@ void Tick() {
     tf.keepSigils = g_cfg.keepSigils > 0.5f;
     tables::Tick(tf, on);
     tunes::Tick(on && g_cfg.freeRefresh > 0.5f);
+    tunes::TickRivenstone(on ? g_cfg.rivenstone : 1.f);
+    tunes::TickSpin(on && g_cfg.spinArea > 0.5f);
     snap.tables = tables::Status();
     // camera distance: off for now - the game eases the arm length from its current value,
     // so scaling TargetArmLength compounds (needs the game's own zoom settings instead)
@@ -786,6 +902,21 @@ void AddTurkish() {
     A("Core and Robo sigils, Pinnacle fragments, red shards and the sigil pouch.", "Core ve Robo sigil, Pinnacle parçaları, kırmızı parçalar ve sigil kesesi.");
     A("Currencies added by the mod: %lld", "Modun eklediği para birimi: %lld");
     A("Riven atlas: no deathless clear needed", "Riven Atlas: ölmeden bitirme şartı olmasın");
+    A("Rivenstone chance", "Rivenstone düşme şansı");
+    A("Rivenstone amount", "Rivenstone miktarı");
+    A("Every Rivenstone you get counts this many times (instead of the crafting materials multiplier).",
+      "Aldığın her Rivenstone bu kadar sayılır (zanaat malzemesi çarpanı yerine).");
+    A("Dragonling points (at least)", "Dragonling puanı (en az)");
+    A("Atlas points (at least)", "Atlas puanı (en az)");
+    A("0 = off. The game gives 1 point per 5 Rupture Levels from 80 to 200, 2 per Lord tier and some per Riven Tier. Your Riven Atlas gets at least this many (the whole tree takes 163). Saved with the league: they stay after you switch it off.",
+      "0 = kapalı. Oyun Rupture Level 80'den 200'e her 5 seviyede 1, her Lord kademesinde 2 ve Riven Tier'larda puan verir. Riven Atlas'ın en az bu kadar puanı olur (bütün ağaç 163 ister). Ligle kaydedilir: kapatınca da puanlar kalır.");
+    A("0 = off. The game gives 1 point per Dragon Rupture cleared (15 in all). Your Dragonling gets at least this many in total. Saved with the hero: they stay after you switch it off.",
+      "0 = kapalı. Oyun her Dragon Rupture için 1 puan verir (toplam 15). Dragonling'in toplamda en az bu kadar puanı olur. Kahramanla kaydedilir: kapatınca da puanlar kalır.");
+    A("Guardians drop Rivenstones from Rupture Level 120: about 1 in 5000 there, 1 in 1000 at 200. Sigil slots and red shards add to it. x1000 = every Guardian from Rupture Level 120 drops one.",
+      "Guardian'lar Rupture Level 120'den itibaren Rivenstone düşürür: orada yaklaşık 5000'de 1, 200'de 1000'de 1. Sigil yuvaları ve kırmızı parçalar şansı artırır. x1000 = RL 120'den itibaren her Guardian bir tane düşürür.");
+    A("Uncapped spin skill area (Cyclone)", "Dönen yeteneklerde alan sınırı olmasın (Cyclone)");
+    A("The game draws spin skills at most x2 their size, however much area of effect you have. On: the effect grows with your full area of effect.",
+      "Oyun dönen yetenekleri, alan etkin ne kadar yüksek olursa olsun en fazla x2 boyutta çizer. Açıkken efekt bütün alan etkinle büyür.");
     A("No experience loss on death", "Ölünce deneyim kaybı olmasın");
     A("Gem drops", "Yetenek taşı (gem) düşme şansı");
     A("Monster density", "Canavar yoğunluğu");
@@ -889,6 +1020,8 @@ const Opt kOpts[] = {
      "Lower = shorter cooldown (never under 0.5 s). x0.50 halves the wait."},
     {2, nullptr, "Skill cooldowns", &g_cfg.cooldown, 0.25f, 1.f, kMult, nullptr,
      "Never under a skill's own minimum or 0.25 s. May need a skill swap or new area."},
+    {2, nullptr, "Uncapped spin skill area (Cyclone)", &g_cfg.spinArea, 0, 1, kToggle, nullptr,
+     "The game draws spin skills at most x2 their size, however much area of effect you have. On: the effect grows with your full area of effect."},
     {2, "Mana", "Skill mana cost", &g_cfg.manaCost, 0.25f, 1.f, kMult, nullptr, nullptr},
     {2, nullptr, "Mana regeneration", &g_cfg.manaRegen, 1.f, 5.f, kMult, nullptr, nullptr},
     {2, nullptr, "Basic attack mana on hit", &g_cfg.manaOnHit, 1.f, 5.f, kMult, nullptr, nullptr},
@@ -917,7 +1050,15 @@ const Opt kOpts[] = {
     {4, nullptr, "Sigils don't shatter when you die", &g_cfg.keepSigils, 0, 1, kToggle, nullptr, nullptr},
     {4, nullptr, "Endgame currencies", &g_cfg.currencies, 1.f, 5.f, kMult, nullptr,
      "Core and Robo sigils, Pinnacle fragments, red shards and the sigil pouch."},
+    {4, nullptr, "Rivenstone chance", &g_cfg.rivenstone, 1.f, 1000.f, kMult, nullptr,
+     "Guardians drop Rivenstones from Rupture Level 120: about 1 in 5000 there, 1 in 1000 at 200. Sigil slots and red shards add to it. x1000 = every Guardian from Rupture Level 120 drops one."},
+    {4, nullptr, "Rivenstone amount", &g_cfg.rivenAmount, 1.f, 20.f, kMult, nullptr,
+     "Every Rivenstone you get counts this many times (instead of the crafting materials multiplier)."},
     {4, nullptr, "Riven atlas: no deathless clear needed", &g_cfg.noDeathless, 0, 1, kToggle, nullptr, nullptr},
+    {4, nullptr, "Atlas points (at least)", &g_cfg.atlasPoints, 0.f, 170.f, kCustom, "%.0f",
+     "0 = off. The game gives 1 point per 5 Rupture Levels from 80 to 200, 2 per Lord tier and some per Riven Tier. Your Riven Atlas gets at least this many (the whole tree takes 163). Saved with the league: they stay after you switch it off."},
+    {4, nullptr, "Dragonling points (at least)", &g_cfg.dragonPoints, 0.f, 60.f, kCustom, "%.0f",
+     "0 = off. The game gives 1 point per Dragon Rupture cleared (15 in all). Your Dragonling gets at least this many in total. Saved with the hero: they stay after you switch it off."},
     {4, "Settler Wagon", "Free Settler Wagon refresh", &g_cfg.freeRefresh, 0, 1, kToggle, nullptr, "Every refresh costs 1 gold."},
     {4, nullptr, "Settler Wagon prices", &g_cfg.wagonPrice, 0.1f, 1.f, kMult, nullptr,
      "Lower = cheaper items (the refresh price drops too)."},
@@ -1014,7 +1155,7 @@ void DrawOption(const Opt& o, const Snapshot& s, bool showTab) {
             *o.v = b ? 1.f : 0.f;
             g_dirty = true;
         }
-    } else if (ImGui::SliderFloat("##v", o.v, o.lo, o.hi, o.kind == kCustom ? o.fmt : "x%.2f")) {
+    } else if (ImGui::SliderFloat("##v", o.v, o.lo, o.hi, o.kind == kCustom ? o.fmt : (o.hi >= 100.f ? "x%.0f" : "x%.2f"), (o.kind == kMult && o.hi >= 100.f) ? ImGuiSliderFlags_Logarithmic : 0)) {
         g_dirty = true;
     }
     // right click: back to the default
@@ -1247,6 +1388,11 @@ int OnCommand(const char* line, char* out, int outSize) {
         if (ks == "cd") k = L"SkillCooldowns";
         if (ks == "chanmove") k = L"ChannelMoveSpeed";
         if (ks == "slowmo") k = L"NoSlowMotion";
+        if (ks == "riven") k = L"RivenstoneChance";
+        if (ks == "spin") k = L"UncappedSpinArea";
+        if (ks == "dragon") k = L"DragonlingPoints";
+        if (ks == "atlas") k = L"AtlasPoints";
+        if (ks == "rivenamount") k = L"RivenstoneAmount";
         for (auto& d : g_defs)
             if (k && wcscmp(d.key, k) == 0) {
                 *d.value = std::clamp(v, d.lo, d.hi);
@@ -1265,7 +1411,7 @@ extern "C" __declspec(dllexport) int DmlInit(const DmlHost* host, DmlPlugin* plu
     if (!host->imguiVersion || strcmp(host->imguiVersion, IMGUI_VERSION) != 0) return 0;
     g_host = host;
     LogInit(g_self, L"BrokenOathPlus.log");
-    Log("Broken Oath Plus 0.6.1 starting (build %s %s), loader API %d", __DATE__, __TIME__, host->apiVersion);
+    Log("Broken Oath Plus 0.7.0 starting (build %s %s), loader API %d", __DATE__, __TIME__, host->apiVersion);
     LoadSettings();
     AddTurkish();
     ue::Init();  // the loader found the same structures already: normally instant

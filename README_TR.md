@@ -6,7 +6,7 @@ English: [README.md](README.md).
 | | Nedir |
 |---|---|
 | **Broken Oath Mod Loader** | `dwmapi.dll`: oyun içi mod paneli (F7), `mod.json` modları ve yerel eklentiler için yükleyici |
-| **Broken Oath Plus** | yükleyicinin eklentisi: 46 seçenek - gelişim (XP, altın, taş XP, malzeme, endgame para birimleri, sınırsız Forge Potential), ganimet (miktar, nadirlik, taş, rune, primal unique, sigil), savaş (yenilenme, mana, bekleme süreleri, direnç, kaçınma, sarsıntı, hit-stop, zorluk), bosslar, rupture'lar (ilerleme, yoğunluk) ve Yerleşimci Arabası (1 altın yenileme, fiyatlar) |
+| **Broken Oath Plus** | yükleyicinin eklentisi: 51 seçenek - gelişim (XP, altın, taş XP, malzeme, endgame para birimleri, sınırsız Forge Potential), ganimet (miktar, nadirlik, taş, rune, primal unique, sigil), savaş (yenilenme, mana, bekleme süreleri, direnç, kaçınma, sarsıntı, hit-stop, zorluk), bosslar, rupture'lar (ilerleme, yoğunluk) ve Yerleşimci Arabası (1 altın yenileme, fiyatlar) |
 
 **Yalnızca çevrim dışı kahramanlar.** Modlar sadece yerel kahraman çevrim dışıyken çalışır
 (tek başına ya da çevrim dışı ortak oyun). Çevrim içi kahramanlara — liderlik tablosu, oyuncu

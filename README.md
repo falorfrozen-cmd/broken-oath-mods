@@ -6,7 +6,7 @@ Türkçe: [README_TR.md](README_TR.md).
 | | What it is |
 |---|---|
 | **Broken Oath Mod Loader** | `dwmapi.dll`: in-game mod panel (F7), loader for `mod.json` mods and native plugins |
-| **Broken Oath Plus** | plugin of the loader: 46 options - progress (XP, gold, gem XP, materials, endgame currencies, unlimited Forge Potential), loot (drops, rarity, gems, runes, primal uniques, sigils), combat (regen, mana, cooldowns, resistances, dodge, shake, hit-stop, difficulty), bosses, ruptures (progress, density) and the Settler Wagon (1-gold refresh, prices) |
+| **Broken Oath Plus** | plugin of the loader: 51 options - progress (XP, gold, gem XP, materials, endgame currencies, unlimited Forge Potential), loot (drops, rarity, gems, runes, primal uniques, sigils), combat (regen, mana, cooldowns, resistances, dodge, shake, hit-stop, difficulty), bosses, ruptures (progress, density) and the Settler Wagon (1-gold refresh, prices) |
 
 **Offline heroes only.** Mods run only while the local hero is an offline hero (solo or
 offline co-op). Online heroes — ladders, the player market, online leagues — are never

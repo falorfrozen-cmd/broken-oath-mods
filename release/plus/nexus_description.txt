@@ -1,5 +1,5 @@
 [center][size=6][b]Broken Oath Plus[/b][/size]
-[size=3]46 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
+[size=3]51 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
 [size=3][color=#ff9900][b]Requires the [url=https://www.nexusmods.com/mods/1?game_id=11287]Broken Oath Mod Loader[/url][/b][/color][/size][/center]
 
 [size=4][b]What is it?[/b][/size]
