@@ -321,10 +321,9 @@ struct MapTopup {
             Log("%s: unexpected map types %s -> %s", what, ki.type.c_str(), vi.type.c_str());
             return false;
         }
-        int pair = vi.offset + vi.elementSize;
-        int align = (vi.elementSize >= 8 || ki.elementSize >= 8) ? 8 : 4;
-        pair = (pair + align - 1) / align * align;
-        off = p.offset, valOff = vi.offset, stride = ue::SetElementStride(pair), strKey = ki.type == "StrProperty";
+        ue::SetLayout L = ue::MapLayout(key, val);
+        if (L.stride <= 8 || L.valOff <= 0) return false;
+        off = p.offset, valOff = L.valOff, stride = L.stride, strKey = ki.type == "StrProperty";
         valType = vi.type;
         ok = true;
         Log("%s: map at +0x%X, key %s, value %s at +%d, stride %d", what, off, ki.type.c_str(), vi.type.c_str(), valOff, stride);

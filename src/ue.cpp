@@ -642,6 +642,50 @@ std::string EnumValueName(void* uenum, int64_t value) {
     return "";
 }
 
+int PropertyAlignment(void* field) {
+    PropInfo p = DescribeProperty(field);
+    const std::string& t = p.type;
+    if (t == "BoolProperty" || t == "ByteProperty" || t == "Int8Property") return 1;
+    if (t == "Int16Property" || t == "UInt16Property") return 2;
+    if (t == "IntProperty" || t == "UInt32Property" || t == "FloatProperty" || t == "NameProperty" ||
+        t == "WeakObjectProperty" || t == "LazyObjectProperty" || t == "FieldPathProperty")
+        return 4;
+    if (t == "EnumProperty") return p.elementSize >= 8 ? 8 : (p.elementSize >= 4 ? 4 : (p.elementSize >= 2 ? 2 : 1));
+    if (t == "StructProperty") {
+        void* s = PropertyStruct(field);
+        struct Ctx {
+            int align;
+        } c{1};
+        if (s)
+            ForEachProperty(s, [](void* f, void* u) {
+                int a = PropertyAlignment(f);
+                auto* c = static_cast<Ctx*>(u);
+                if (a > c->align) c->align = a;
+            }, &c);
+        // a struct without reflected members (e.g. FVector in some builds): fall back to its size
+        if (c.align == 1 && p.elementSize >= 8) c.align = p.elementSize % 8 == 0 ? 8 : 4;
+        return c.align;
+    }
+    // FString, FText, object/class/soft pointers, arrays, maps, sets, delegates, int64, double
+    return 8;
+}
+
+SetLayout MapLayout(void* keyField, void* valField) {
+    SetLayout L;
+    PropInfo k = DescribeProperty(keyField);
+    int align = PropertyAlignment(keyField), size = k.elementSize;
+    if (valField) {
+        PropInfo v = DescribeProperty(valField);
+        int va = PropertyAlignment(valField);
+        L.valOff = v.offset > 0 ? v.offset : AlignUp(k.elementSize, va);  // the pair layout from reflection
+        size = L.valOff + v.elementSize;
+        if (va > align) align = va;
+    }
+    if (align < 4) align = 4;  // the hash links are two int32
+    L.stride = AlignUp(AlignUp(size, align) + 8, align);
+    return L;
+}
+
 void* PropertyStruct(void* field) {
     for (int o = off.PropOffset + 8; o <= off.PropOffset + 0x54; o += 4) {
         if (o % 8) continue;

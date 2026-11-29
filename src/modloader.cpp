@@ -747,10 +747,8 @@ void CollectAt(void* field, uint8_t* p, PathCtx& c, size_t ti) {
         if (!key || !val) return;
         bool all = tok == "*";
         if (!all && (tok.size() < 3 || tok[0] != '[')) return void(c.error = "after a map use \"*\" or \"[Key]\"");
-        int ks = ue::DescribeProperty(key).elementSize, vs = ue::DescribeProperty(val).elementSize;
-        int valAlign = vs >= 8 ? 8 : (vs >= 4 ? 4 : 1);
-        int valOff = ue::DescribeProperty(val).offset;  // the value's offset inside the pair
-        if (valOff <= 0) valOff = (ks + valAlign - 1) / valAlign * valAlign;
+        ue::SetLayout layout = ue::MapLayout(key, val);
+        int valOff = layout.valOff;
         struct E {
             PathCtx* c;
             void *key, *val;
@@ -760,7 +758,7 @@ void CollectAt(void* field, uint8_t* p, PathCtx& c, size_t ti) {
             const std::string* tok;
         } e{&c, key, val, valOff, ti, all, &tok};
         ue::ForEachSparseElement(
-            p, ue::SetElementStride(valOff + vs),
+            p, layout.stride,
             [](uint8_t* el, void* u) {
                 auto* x = static_cast<E*>(u);
                 if (!x->all && !KeyMatches(*x->tok, KeyText(x->key, el))) return;

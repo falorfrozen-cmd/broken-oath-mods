@@ -222,15 +222,15 @@ std::string Format(void* field, uint8_t* p, int depth = 0) {
         void* val = t == "MapProperty" ? ue::PropertySlot(field, 1) : nullptr;
         if (!key || depth >= 2) return r;
         int ks = ue::DescribeProperty(key).elementSize, vs = val ? ue::DescribeProperty(val).elementSize : 0;
-        int valAlign = vs >= 8 ? 8 : (vs >= 4 ? 4 : 1);
-        int valOff = val ? (ks + valAlign - 1) / valAlign * valAlign : 0;
+        ue::SetLayout layout = ue::MapLayout(key, val);
+        int valOff = layout.valOff;
         struct Ctx {
             void *key, *val;
             int valOff, depth, shown;
             std::string* r;
         } ctx{key, val, valOff, depth, 0, &r};
         ue::ForEachSparseElement(
-            p, ue::SetElementStride(val ? valOff + vs : ks),
+            p, layout.stride,
             [](uint8_t* e, void* u) {
                 auto* x = static_cast<Ctx*>(u);
                 if (++x->shown > 40) return;

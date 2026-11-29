@@ -99,11 +99,17 @@ constexpr uint64_t CPF_Parm = 0x80, CPF_OutParm = 0x100, CPF_ReturnParm = 0x400;
 // Iterates the allocated elements of a TSet/TMap (its TSparseArray). `stride` is the size
 // of one TSetElement (value + 8 bytes of hash links, aligned). Returns the element count.
 int ForEachSparseElement(const void* setAddr, int stride, void (*cb)(uint8_t* elem, void* user), void* user);
-// TSetElement stride for an element of the given size.
-inline int SetElementStride(int elemSize) {
-    int align = elemSize >= 8 ? 8 : 4;
-    return (elemSize + 8 + align - 1) / align * align;
-}
+// Alignment of a property's value in memory (FName and weak pointers are 8 bytes but 4-aligned;
+// structs use their most aligned member). Never guess it from the size.
+int PropertyAlignment(void* field);
+inline int AlignUp(int v, int a) { return a > 1 ? (v + a - 1) / a * a : v; }
+// Layout of one TSet/TMap element: TPair<Key,Value> (value at valOff) followed by the 8 bytes
+// of hash links (FSetElementId HashNextId + int32 HashIndex), padded to the element alignment.
+struct SetLayout {
+    int valOff = 0;  // value offset inside the pair (0 for a TSet)
+    int stride = 0;  // bytes from one element to the next
+};
+SetLayout MapLayout(void* keyField, void* valField);  // valField nullptr for a TSet
 // Calls a UFunction by name with parameters filled by the caller; params buffer is sized for you.
 bool CallByName(void* obj, const char* fnName, const std::vector<std::pair<const char*, const void*>>& args,
                 std::vector<uint8_t>* outParams = nullptr);
