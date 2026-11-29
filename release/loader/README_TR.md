@@ -1,4 +1,4 @@
-# Broken Oath Mod Loader 1.0.0
+# Broken Oath Mod Loader 1.0.1
 
 **Broken Oath** (playtest) için mod yükleyici ve oyun içi mod menüsü.
 Paneli açmak için oyunda **F7**'ye bas.

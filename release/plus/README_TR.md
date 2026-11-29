@@ -1,4 +1,4 @@
-# Broken Oath Plus 0.6.0
+# Broken Oath Plus 0.6.1
 
 Broken Oath (playtest) **çevrim dışı kahramanları** için 46 seçenek; Mod Loader'ın F7
 panelinde tek bir sekmede. **Broken Oath Mod Loader** gerekir.

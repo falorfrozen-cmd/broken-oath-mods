@@ -1,7 +1,7 @@
 #include <winver.h>
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION 1,0,1,0
+ PRODUCTVERSION 1,0,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -14,12 +14,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Broken Oath Mod Loader"
             VALUE "FileDescription", "Broken Oath Mod Loader (loaded by the game as dwmapi.dll, forwards to the system dwmapi.dll)"
-            VALUE "FileVersion", "1.0.0.0"
+            VALUE "FileVersion", "1.0.1.0"
             VALUE "InternalName", "BrokenOathModLoader"
             VALUE "LegalCopyright", "Copyright (c) 2026 falorfrozen - MIT License"
             VALUE "OriginalFilename", "dwmapi.dll"
             VALUE "ProductName", "Broken Oath Mod Loader"
-            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "ProductVersion", "1.0.1.0"
         END
     END
     BLOCK "VarFileInfo"

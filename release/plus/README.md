@@ -1,4 +1,4 @@
-# Broken Oath Plus 0.6.0
+# Broken Oath Plus 0.6.1
 
 46 options for **offline heroes** of Broken Oath (playtest), in one tab of the Mod
 Loader's F7 panel. Needs the **Broken Oath Mod Loader**.

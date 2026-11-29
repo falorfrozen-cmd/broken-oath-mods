@@ -1,4 +1,4 @@
-# Broken Oath Mod Loader 1.0.0
+# Broken Oath Mod Loader 1.0.1
 
 A mod loader and in-game mod menu for **Broken Oath** (playtest).
 Press **F7** in game to open the panel.

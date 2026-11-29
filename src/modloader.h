@@ -7,7 +7,7 @@
 
 namespace modloader {
 
-constexpr const char* kVersion = "1.0.0";
+constexpr const char* kVersion = "1.0.1";
 constexpr int kSchema = 1;
 
 void Init();  // worker thread, after settings are loaded: reads the mods folder

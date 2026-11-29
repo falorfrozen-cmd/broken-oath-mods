@@ -1,6 +1,6 @@
 """Builds the two release archives in ModSource\dist:
-  BrokenOathModLoader-1.0.0.zip  (dwmapi.dll, example plugin, docs, SDK)
-  BrokenOathPlus-0.6.0.zip       (Mods\BrokenOathPlus)
+  BrokenOathModLoader-1.0.1.zip  (dwmapi.dll, example plugin, docs, SDK)
+  BrokenOathPlus-0.6.1.zip       (Mods\BrokenOathPlus)
 Both are rooted at BrokenOath\ so they extract into the game folder "Broken Oath Playtest"."""
 import hashlib
 import os
@@ -9,8 +9,8 @@ import zipfile
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(SRC, "dist")
 W64 = "BrokenOath/Binaries/Win64/"
-LOADER_VERSION = "1.0.0"
-PLUS_VERSION = "0.6.0"
+LOADER_VERSION = "1.0.1"
+PLUS_VERSION = "0.6.1"
 
 notices = open(os.path.join(SRC, "THIRD_PARTY_NOTICES.txt"), encoding="utf-8").read()
 
