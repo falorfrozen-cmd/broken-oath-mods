@@ -1,6 +1,6 @@
 [center][size=6][b]Broken Oath Plus[/b][/size]
 [size=3]51 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
-[size=3][color=#ff9900][b]Requires the [url=https://www.nexusmods.com/mods/1?game_id=11287]Broken Oath Mod Loader[/url][/b][/color][/size][/center]
+[size=3][color=#ff9900][b]Requires the [url=https://www.nexusmods.com/brokenoath/mods/1]Broken Oath Mod Loader[/url][/b][/color][/size][/center]
 
 [size=4][b]What is it?[/b][/size]
 Broken Oath Plus adds a tab to the Mod Loader's F7 panel. Everything is changed with sliders and checkboxes [b]while you play[/b], and every value goes back to the game's own the moment you switch an option or the mod off.
@@ -31,6 +31,7 @@ The mod works [b]only for offline heroes[/b] (solo or offline co-op). With an on
 [list]
 [*]Movement speed (slows and dashes still work), move speed while channelling
 [*]Dodge cooldown, skill cooldowns
+[*][b]Uncapped spin skill area[/b] — Cyclone and Storm Whirl grow with your full area of effect (the game stops drawing them at x2)
 [*]Skill mana cost, mana regeneration, mana on hit
 [*]Life regeneration, energy shield recharge, leech rate
 [*]Smaller area resistance penalty, higher resistance caps (never above 90)
@@ -49,6 +50,8 @@ The mod works [b]only for offline heroes[/b] (solo or offline co-op). With an on
 [*]Essence orb pickup radius
 [*]Sigil drops, sigils don't shatter when you die
 [*]Endgame currencies (Core and Robo sigils, Pinnacle fragments, red shards, sigil pouch)
+[*][b]Rivenstone chance[/b] (up to every Guardian from Rupture Level 120) and [b]Rivenstone amount[/b]
+[*][b]Dragonling points[/b] and [b]Atlas points[/b] — give them at least as many points as you like
 [*]Riven Atlas: no deathless clear needed
 [*][b]Settler Wagon refresh for 1 gold[/b], cheaper Settler Wagon prices
 [/list]
@@ -62,7 +65,7 @@ The panel has six tabs, a search box, per-tab reset and highlights every option 
 
 [size=4][b]Installation[/b][/size]
 [list=1]
-[*]Install the [url=https://www.nexusmods.com/mods/1?game_id=11287]Broken Oath Mod Loader[/url] first.
+[*]Install the [url=https://www.nexusmods.com/brokenoath/mods/1]Broken Oath Mod Loader[/url] first.
 [*]Download this mod and extract it into the game folder [i]Broken Oath Playtest[/i].
      You should end up with [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus\BrokenOathPlus.dll[/i].
 [*]In game, with an offline hero, press [b]F7[/b] → [b]Mods[/b] → tick [b]Broken Oath Plus[/b] and [b]Allow native code[/b].
@@ -70,7 +73,7 @@ The panel has six tabs, a search box, per-tab reset and highlights every option 
 
 [size=4][b]Uninstall[/b][/size]
 Switch it off in the Mods tab, then delete [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus[/i].
-Note: [b]Unlimited Forge Potential[/b] refills the items themselves, so refilled items stay refilled after you uninstall.
+Note: [b]Unlimited Forge Potential[/b] refills the items themselves, and [b]Dragonling / Atlas points[/b] are saved with your hero and league, so they stay after you uninstall.
 
 [size=4][b]Good to know[/b][/size]
 [list]
