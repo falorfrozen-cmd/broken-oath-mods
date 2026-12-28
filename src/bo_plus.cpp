@@ -18,6 +18,11 @@
 #include <unordered_map>
 #include "../sdk/dml_plugin.h"
 #include "bo_tables.h"
+#include "bo_damage.h"
+#include "bo_gold.h"
+#include "bo_dragon.h"
+#include "bo_monsters.h"
+#include "bo_orbs.h"
 #include "bo_tunes.h"
 #include "common.h"
 #include "i18n.h"
@@ -50,6 +55,7 @@ struct Settings {
     float rivenstone = 1.f, spinArea = 0.f, dragonPoints = 0.f, atlasPoints = 0.f, rivenAmount = 1.f;
 } g_cfg;
 std::atomic<bool> g_dirty{false};  // set by the panel thread, saved by the game thread
+std::atomic<bool> g_newMeta{false};  // the game runs the New Meta rules (set by the game thread)
 
 struct SettingDef {
     const wchar_t* key;
@@ -143,6 +149,7 @@ struct Layout {
     int walletGold = -1, stashLeague = -1;
     int wagonRefresh = -1;  // record.RiftMap.WagonRefresh113 (refreshes bought), -1 if missing
     int wagonRun = -1;      // record.RiftMap.WagonRefreshRun113 (the run that count belongs to)
+    int runCounter = -1, runSeed = -1;  // record.RiftMap.RunCounter / ActiveRun.Seed
 } g_lay;
 
 int Off(void* strct, const char* name) {
@@ -170,6 +177,10 @@ bool ResolveLayout() {
         int run = Off(rm, "WagonRefreshRun113");
         if (mapOff >= 0 && cnt >= 0) L.wagonRefresh = mapOff + cnt;
         if (mapOff >= 0 && run >= 0) L.wagonRun = mapOff + run;
+        int counter = Off(rm, "RunCounter"), active = Off(rm, "ActiveRun");
+        int seed = Off(ue::FindObject("BORiftRun", ss), "Seed");
+        if (mapOff >= 0 && counter >= 0) L.runCounter = mapOff + counter;
+        if (mapOff >= 0 && active >= 0 && seed >= 0) L.runSeed = mapOff + active + seed;
     }
     L.ok = true;
     g_lay = L;
@@ -419,7 +430,7 @@ struct Settled {
         return now - since >= 2000 ? (int)(v + 0.5f) : 0;
     }
 };
-Settled g_dragonSettle, g_atlasSettle;
+Settled g_atlasSettle;
 int g_atlasLogged = -1;
 
 int AtlasRlPoints(int rl) { return rl < 80 ? 0 : (std::min(rl, 200) - 80) / 5 + 1; }
@@ -516,34 +527,6 @@ void TickForge(uint8_t* rec, void* stash) {
     RawArr tabs{};
     if (!Read((uint8_t*)stash + g_forge.tabs, tabs) || tabs.num <= 0 || tabs.num > 64 || !LooksLikePtr(tabs.data)) return;
     for (int t = 0; t < tabs.num; ++t) RefillItems(tabs.data + (size_t)t * g_forge.tabSize + g_forge.tabItems);
-}
-
-// ---------------------------------------------------------------------------
-// Dragonling points. Ascension 2.0 counts the points a Dragonling has earned as
-//   max(record.DragonlingKept112, Dragon Ruptures at or below the hero's best Rupture Level + ...)
-// (DragonlingKept112 keeps what a hero earned before 2.0). Raising that floor gives the
-// Dragonling at least that many points; it is saved with the hero like any other progress.
-// ---------------------------------------------------------------------------
-int g_keptOff = -2;  // -2 not resolved, -1 missing
-int g_dragonLogged = -1;
-
-void TickDragonling(uint8_t* rec) {
-    int want = g_dragonSettle.Value(g_cfg.dragonPoints);
-    if (want <= 0) return;
-    if (g_keptOff == -2) {
-        void* rs = ue::FindObject("BOCharacterRecord", ue::FindClass("ScriptStruct"));
-        auto pi = rs ? ue::FindProperty(rs, "DragonlingKept112") : ue::PropInfo{};
-        g_keptOff = (pi && pi.type == "IntProperty") ? pi.offset : -1;
-        Log("dragonling: %s", g_keptOff >= 0 ? "points floor found" : "DragonlingKept112 not found");
-    }
-    if (g_keptOff < 0) return;
-    int32_t cur = 0;
-    if (!Read(rec + g_keptOff, cur) || cur < 0 || cur > 1000 || cur >= want) return;
-    int32_t v = want;
-    if (SafeWrite(rec + g_keptOff, &v, sizeof(v)) && g_dragonLogged != want) {
-        g_dragonLogged = want;
-        Log("dragonling: points raised from %d to %d", cur, want);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -658,6 +641,49 @@ void TickMove(void* pawn, bool on) {
     g_move.Tick(walk, cur, g_cfg.moveMult, on);
 }
 
+// Life and mana regeneration: the hero sheet is computed once, so the bonus goes on the hero's own
+// attributes. A value the game sets again (level, gear) is taken as the new normal.
+struct RegenBonus {
+    float game = 0.f, written = 0.f;
+    bool have = false;
+    void Tick(const char* name, float mult, float add, bool on) {
+        float base = 0, cur = 0;
+        if (!g_host->GetAttribute(name, &base, &cur)) return;
+        if (!have || std::fabs(base - written) > 0.01f) game = base, have = false;
+        float want = on ? game * mult + add : game;
+        if (std::fabs(want - base) > 0.01f) g_host->SetAttribute(name, want, cur + (want - base));
+        have = std::fabs(want - game) > 0.01f;
+        written = want;
+    }
+} g_lifeRegen, g_manaRegen;
+
+void TickRegen(bool on) {
+    float base = 0, maxLife = 0;
+    if (!g_host->GetAttribute("MaxLife", &base, &maxLife)) return;
+    g_lifeRegen.Tick("LifeRegen", 1.f, maxLife * g_cfg.lifeRegen / 100.f, on);
+    g_manaRegen.Tick("ManaRegen", g_cfg.manaRegen, 0.f, on);
+}
+
+// Skill mana cost: the game's combat core holds the costs, so part of every spend is given back.
+// The full cost is still needed to cast.
+void TickManaCost(bool on) {
+    static float last = -1.f;
+    float base = 0, cur = 0, maxBase = 0, max = 0;
+    float mult = on ? g_cfg.manaCost : 1.f;
+    if (mult > 0.999f || !g_host->GetAttribute("Mana", &base, &cur) || !g_host->GetAttribute("MaxMana", &maxBase, &max)) {
+        last = -1.f;
+        return;
+    }
+    float spent = last - cur;
+    // a full bar is no spend (the maximum changed), and neither is losing most of it at once
+    if (last >= 0.f && spent > 0.f && spent < 0.6f * max && cur < max - 0.01f) {
+        float back = std::min(spent * (1.f - mult), max - cur);
+        g_host->SetAttribute("Mana", base + back, cur + back);
+        cur += back;
+    }
+    last = cur;
+}
+
 void TickCamera(void* pawn, bool on) {
     void* boom = ObjProp(pawn, "CameraBoom");
     float* arm = FloatProp(boom, "TargetArmLength");
@@ -681,6 +707,31 @@ std::string HeroName(uint8_t* rec) {
     char out[200] = {};
     WideCharToMultiByte(CP_UTF8, 0, buf, -1, out, sizeof(out), nullptr, nullptr);
     return out;
+}
+
+// Item drops and rarity since the New Meta: bonus on the current rupture's modifiers.
+void* g_director = nullptr;
+int g_directorIdx = -1;
+DWORD g_directorSearched = 0;
+
+void TickDrops(uint8_t* rec, bool on) {
+    if (g_director && ue::ObjectAt(g_directorIdx) != g_director) g_director = nullptr, g_directorIdx = -1;
+    DWORD now = GetTickCount();
+    if (!g_director && now - g_directorSearched > 1000) {
+        g_directorSearched = now;
+        if (void* cls = ue::FindClass("BOZoneDirector"))
+            for (int i = 0, n = ue::NumObjects(); i < n; ++i) {
+                void* o = ue::ObjectAt(i);
+                if (o && !ue::IsCDO(o) && ue::ClassOf(o) == cls) {
+                    g_director = o, g_directorIdx = i;
+                    break;
+                }
+            }
+    }
+    unsigned run = 0;
+    if (g_lay.runCounter >= 0) run = ReadOr<int32_t>(rec + g_lay.runCounter, 0);
+    if (g_lay.runSeed >= 0) run = run * 31u + (unsigned)ReadOr<int32_t>(rec + g_lay.runSeed, 0);
+    tunes::TickRunLoot(g_director, run, on ? g_cfg.lootQty : 1.f, on ? g_cfg.lootRarity : 1.f);
 }
 
 void Tick() {
@@ -749,21 +800,24 @@ void Tick() {
             }
         }
         TickForge(rec, FindWallet(rec));
-        TickDragonling(rec);
         TickCurrencies(rec, id, g_cfg.currencies);
         snap.level = ReadOr<int32_t>(rec + g_lay.summary + g_lay.level, 0);
         snap.hero = HeroName(rec);
     }
     TickMove(pawn, on);
+    TickRegen(on);
+    TickManaCost(on);
     tables::Factors tf;
     tf.gemXp = g_cfg.gemXp, tf.gemsOffBar = g_cfg.gemsOffBar > 0.5f, tf.noXpPenalty = g_cfg.noXpPenalty > 0.5f;
-    tf.lootQty = g_cfg.lootQty, tf.lootRarity = g_cfg.lootRarity, tf.dodgeCd = g_cfg.dodgeCd;
+    bool curves = tables::HasLootCurves();  // the old loot rules; the New Meta uses the run's modifiers
+    if (rec) g_newMeta = !curves && tables::Ready();
+    tf.lootQty = curves ? g_cfg.lootQty : 1.f, tf.lootRarity = curves ? g_cfg.lootRarity : 1.f, tf.dodgeCd = g_cfg.dodgeCd;
     tf.freeRespec = g_cfg.freeRespec > 0.5f, tf.noSlowMo = g_cfg.noSlowMo > 0.5f;
     tf.rupture = g_cfg.rupture;
-    tf.gold = g_cfg.goldMult;
-    tf.runeDrops = g_cfg.runeDrops, tf.runeCost = g_cfg.runeCost, tf.lifeRegen = g_cfg.lifeRegen, tf.manaRegen = g_cfg.manaRegen;
+    tf.gold = 1.f;  // at the pickup instead (gold::Tick)
+    tf.runeDrops = g_cfg.runeDrops, tf.runeCost = g_cfg.runeCost, tf.lifeRegen = 0.f, tf.manaRegen = 1.f;  // on the hero instead (TickRegen)
     tf.esRecharge = g_cfg.esRecharge, tf.leech = g_cfg.leech, tf.resistPenalty = g_cfg.resistPenalty, tf.resistCap = g_cfg.resistCap;
-    tf.manaCost = g_cfg.manaCost, tf.manaOnHit = g_cfg.manaOnHit, tf.primal = g_cfg.primal, tf.pity = g_cfg.pity;
+    tf.manaCost = 1.f, tf.manaOnHit = g_cfg.manaOnHit, tf.primal = g_cfg.primal, tf.pity = g_cfg.pity;
     tf.shake = g_cfg.shake, tf.hitStop = g_cfg.hitStop, tf.enrage = g_cfg.enrage, tf.noEnrage = g_cfg.noEnrage > 0.5f;
     tf.windUp = g_cfg.windUp, tf.noDeathless = g_cfg.noDeathless > 0.5f, tf.gemReq = g_cfg.gemReq;
     tf.sigilDrops = g_cfg.sigilDrops, tf.cooldown = g_cfg.cooldown, tf.channelMove = g_cfg.channelMove;
@@ -771,9 +825,15 @@ void Tick() {
     tf.orbMagnet = g_cfg.orbMagnet, tf.gemDrops = g_cfg.gemDrops, tf.wagonPrice = g_cfg.wagonPrice;
     tf.keepSigils = g_cfg.keepSigils > 0.5f;
     tables::Tick(tf, on);
+    if (rec) TickDrops(rec, on && !curves);
     tunes::Tick(on && g_cfg.freeRefresh > 0.5f);
-    tunes::TickRivenstone(on ? g_cfg.rivenstone : 1.f);
+    tunes::TickRivenstone(on && !g_newMeta ? g_cfg.rivenstone : 1.f);
     tunes::TickSpin(on && g_cfg.spinArea > 0.5f);
+    gold::Tick(on ? g_cfg.goldMult : 1.f);
+    dragon::Tick(on ? static_cast<int>(g_cfg.dragonPoints) : 0);
+    monsters::Tick(on ? g_cfg.monLife : 1.f);
+    orbs::Tick(on ? g_cfg.orbMagnet : 1.f, pawn);
+    damage::Tick(on ? g_cfg.monDamage : 1.f);
     snap.tables = tables::Status();
     // camera distance: off for now - the game eases the arm length from its current value,
     // so scaling TargetArmLength compounds (needs the game's own zoom settings instead)
@@ -814,8 +874,8 @@ void AddTurkish() {
     A("Walk speed %.0f (game %.0f)", "Yürüme hızı %.0f (oyunun değeri %.0f)");
     A("Camera %.0f (game %.0f)", "Kamera %.0f (oyunun değeri %.0f)");
     A("Wallet %lld gold", "Cüzdan %lld altın");
-    A("Gold piles in ruptures are bigger; the game counts them itself, so its wallet check stays right.",
-      "Rupture'lardaki altın yığınları büyür; oyun bunu kendisi sayar, cüzdan denetimi (mismatch) bozulmaz.");
+    A("Multiplies the gold you pick up; the game counts it itself, so its wallet check stays right.",
+      "Yerden aldığın altını çarpar; oyun altını kendisi sayar, cüzdan denetimi (mismatch) bozulmaz.");
     A("Gold goes to the offline league's shared wallet, so all offline heroes of that league share it.",
       "Altın, çevrim dışı ligin ortak cüzdanına gider; o ligdeki bütün çevrim dışı kahramanlar onu paylaşır.");
     A("Reset all to x1", "Hepsini x1 yap");
@@ -848,12 +908,19 @@ void AddTurkish() {
     A("Mana", "Mana");
     A("Defence & sustain", "Savunma & yenilenme");
     A("Monsters", "Canavarlar");
+    A("Gives back part of the mana a skill spends. The full cost is still needed to cast.",
+      "Yeteneğin harcadığı mananın bir kısmını geri verir. Kullanmak için yine tam maliyet gerekir.");
+    A("Not working with this game version: the game code it changes was not found.",
+      "Bu oyun sürümünde çalışmıyor: değiştirdiği oyun kodu bulunamadı.");
     A("Ruptures & atlas", "Rupture'lar & atlas");
     A("Settler Wagon", "Yerleşimci Arabası");
     A("No over-level XP penalty", "Yüksek seviye XP cezası olmasın");
     A("Level gems off the skill bar", "Çubukta olmayan taşlar da gelişsin");
     A("Item rarity", "Eşya nadirliği");
-    A("Magic, rare and red items.", "Büyülü, nadir ve kırmızı eşyalar.");
+    A("Adds (x - 1) x 100% item quantity to each rupture, like a sigil (x5 = +400%). More items and Forge materials. Not in the tutorial.",
+      "Her rupture'a sigil gibi (x - 1) x %100 eşya miktarı ekler (x5 = +%400). Daha çok eşya ve zanaat malzemesi. Eğitimde çalışmaz.");
+    A("Adds (x - 1) x 100% item rarity to each rupture, like a sigil (x5 = +400%). Magic, rare and red items. Not in the tutorial.",
+      "Her rupture'a sigil gibi (x - 1) x %100 eşya nadirliği ekler (x5 = +%400). Büyülü, nadir ve kırmızı eşyalar. Eğitimde çalışmaz.");
     A("Pity timer delay", "Şanssızlık güvencesi süresi");
     A("Rune, jewel & socket drops", "Rune, jewel & soket düşmesi");
     A("Rune crafting gold cost", "Rune işleme altın maliyeti");
@@ -904,30 +971,38 @@ void AddTurkish() {
     A("Riven atlas: no deathless clear needed", "Riven Atlas: ölmeden bitirme şartı olmasın");
     A("Rivenstone chance", "Rivenstone düşme şansı");
     A("Rivenstone amount", "Rivenstone miktarı");
+    A("Since Patch 127: rune and socket drops only (jewel chances are gone from the game's rules).",
+      "Patch 127'den beri yalnızca rune ve soket düşmesi (mücevher şansları oyun kurallarından kalktı).");
     A("Every Rivenstone you get counts this many times (instead of the crafting materials multiplier).",
       "Aldığın her Rivenstone bu kadar sayılır (zanaat malzemesi çarpanı yerine).");
     A("Dragonling points (at least)", "Dragonling puanı (en az)");
     A("Atlas points (at least)", "Atlas puanı (en az)");
     A("0 = off. The game gives 1 point per 5 Rupture Levels from 80 to 200, 2 per Lord tier and some per Riven Tier. Your Riven Atlas gets at least this many (the whole tree takes 163). Saved with the league: they stay after you switch it off.",
       "0 = kapalı. Oyun Rupture Level 80'den 200'e her 5 seviyede 1, her Lord kademesinde 2 ve Riven Tier'larda puan verir. Riven Atlas'ın en az bu kadar puanı olur (bütün ağaç 163 ister). Ligle kaydedilir: kapatınca da puanlar kalır.");
-    A("0 = off. The game gives 1 point per Dragon Rupture cleared (15 in all). Your Dragonling gets at least this many in total. Saved with the hero: they stay after you switch it off.",
-      "0 = kapalı. Oyun her Dragon Rupture için 1 puan verir (toplam 15). Dragonling'in toplamda en az bu kadar puanı olur. Kahramanla kaydedilir: kapatınca da puanlar kalır.");
+    A("0 = off. The game gives 1 point per Dragon Rupture cleared (15 in all). Your Dragonling has at least this many while this is on. Switch it off and the total is the game's again; nodes already taken stay.",
+      "0 = kapalı. Oyun her Dragon Rupture için 1 puan verir (toplam 15). Açıkken Dragonling'in toplamda en az bu kadar puanı olur. Kapatınca toplam yine oyunun verdiği olur; alınmış düğümler kalır.");
     A("Guardians drop Rivenstones from Rupture Level 120: about 1 in 5000 there, 1 in 1000 at 200. Sigil slots and red shards add to it. x1000 = every Guardian from Rupture Level 120 drops one.",
       "Guardian'lar Rupture Level 120'den itibaren Rivenstone düşürür: orada yaklaşık 5000'de 1, 200'de 1000'de 1. Sigil yuvaları ve kırmızı parçalar şansı artırır. x1000 = RL 120'den itibaren her Guardian bir tane düşürür.");
-    A("Uncapped spin skill area (Cyclone)", "Dönen yeteneklerde alan sınırı olmasın (Cyclone)");
-    A("The game draws spin skills at most x2 their size, however much area of effect you have. On: the effect grows with your full area of effect.",
-      "Oyun dönen yetenekleri, alan etkin ne kadar yüksek olursa olsun en fazla x2 boyutta çizer. Açıkken efekt bütün alan etkinle büyür.");
+    A("Uncapped spin effect size (Storm Whirl)", "Efekt boyutu sınırı olmasın (Storm Whirl)");
+    A("Visual only, damage is already uncapped. The game draws a spin skill's effect at most x2 its size. On: it grows with your full area of effect (seen with Storm Whirl). Cyclone's rings already show its true reach.",
+      "Yalnızca görüntü, hasar zaten sınırsız. Oyun dönen yeteneğin efektini en fazla x2 büyüklükte çizer. Açık: efekt alan bonusunun tamamıyla büyür (Storm Whirl'de görünür). Cyclone'un halkaları zaten gerçek menzili gösterir.");
     A("No experience loss on death", "Ölünce deneyim kaybı olmasın");
     A("Gem drops", "Yetenek taşı (gem) düşme şansı");
     A("Monster density", "Canavar yoğunluğu");
     A("More or fewer monsters and packs in new ruptures. Above x1.5 can cost frame rate.", "Yeni rupture'larda daha çok/az canavar ve grup. x1.5 üstü FPS düşürebilir.");
     A("Essence orb pickup radius", "Özüt küresi (essence orb) toplama mesafesi");
+    A("Above x1: an orb this close (x1 = 5 m) flies to you as soon as it lands instead of after 1.6 s. After 3.2 s the game brings every orb to you anyway.",
+      "x1 üstü: bu mesafedeki (x1 = 5 m) küre 1,6 sn beklemeden, yere iner inmez sana uçar. 3,2 sn sonra oyun zaten her küreyi getirir.");
     A("Sigils don't shatter when you die", "Ölünce sigiller kırılmasın");
     A("Settler Wagon prices", "Yerleşimci Arabası fiyatları");
     A("Lower = cheaper items (the refresh price drops too).", "Düşük = daha ucuz eşya (yenileme ücreti de düşer).");
     A("Monster life", "Canavar canı");
     A("Monster damage", "Canavar hasarı");
-    A("Difficulty: below x1 easier, above x1 harder. New monsters only.", "Zorluk: x1 altı kolay, üstü zor. Yalnızca yeni doğan canavarlar.");
+    A("Difficulty: below x1 easier, above x1 harder. A monster changes at the first hit on it.", "Zorluk: x1 altı kolay, üstü zor. Canavar, ilk vuruşta değişir.");
+    A("Difficulty: multiplies every hit monsters land on you. Applies right away.",
+      "Zorluk: canavarların sana vurduğu her darbe bu kadarla çarpılır. Hemen geçerli.");
+    A("Since Patch 127 sigils drop only from Strongboxes; this raises that chance.",
+      "Patch 127'den beri sigil yalnızca Strongbox'lardan düşüyor; bu o şansı artırır.");
     A("Rupture progress", "Rupture ilerlemesi");
     A("Fewer kills to open the boss. Applies from the next rupture.", "Bossu açmak için daha az öldürme gerekir. Bir sonraki rupture'dan itibaren geçerli.");
     A("Free Settler Wagon refresh", "Yerleşimci Arabası yenilemesi (REFRESH) bedava olsun");
@@ -1000,15 +1075,16 @@ const Opt kOpts[] = {
      "Lower = gems need less Strength/Dexterity/Intelligence (also other classes' gems)."},
     // Loot & Craft
     {1, "Drops", "Item drops", &g_cfg.lootQty, 1.f, 5.f, kMult, nullptr,
-     "Loot and rule changes reach new drops; some apply from the next area."},
-    {1, nullptr, "Item rarity", &g_cfg.lootRarity, 1.f, 5.f, kMult, nullptr, "Magic, rare and red items."},
+     "Adds (x - 1) x 100% item quantity to each rupture, like a sigil (x5 = +400%). More items and Forge materials. Not in the tutorial."},
+    {1, nullptr, "Item rarity", &g_cfg.lootRarity, 1.f, 5.f, kMult, nullptr,
+     "Adds (x - 1) x 100% item rarity to each rupture, like a sigil (x5 = +400%). Magic, rare and red items. Not in the tutorial."},
     {1, nullptr, "Primal unique chance", &g_cfg.primal, 1.f, 10.f, kMult, nullptr, nullptr},
     {1, nullptr, "Pity timer delay", &g_cfg.pity, 0.25f, 1.f, kMult, nullptr,
      "Lower = the game's guaranteed good drop comes sooner after a dry spell."},
     {1, nullptr, "Gem drops", &g_cfg.gemDrops, 1.f, 5.f, kMult, nullptr, nullptr},
     {1, nullptr, "Rune, jewel & socket drops", &g_cfg.runeDrops, 1.f, 5.f, kMult, nullptr, nullptr},
     {1, "Gold & crafting", "Gold", &g_cfg.goldMult, 1.f, 10.f, kMult, nullptr,
-     "Gold piles in ruptures are bigger; the game counts them itself, so its wallet check stays right."},
+     "Multiplies the gold you pick up; the game counts it itself, so its wallet check stays right."},
     {1, nullptr, "Crafting materials", &g_cfg.matsMult, 1.f, 10.f, kMult, nullptr, nullptr},
     {1, nullptr, "Unlimited Forge Potential", &g_cfg.forgePotential, 0, 1, kToggle, nullptr,
      "Items in your bag, gear and stash keep their full Forge Potential. Stays on the items after you switch it off."},
@@ -1020,8 +1096,8 @@ const Opt kOpts[] = {
      "Lower = shorter cooldown (never under 0.5 s). x0.50 halves the wait."},
     {2, nullptr, "Skill cooldowns", &g_cfg.cooldown, 0.25f, 1.f, kMult, nullptr,
      "Never under a skill's own minimum or 0.25 s. May need a skill swap or new area."},
-    {2, nullptr, "Uncapped spin skill area (Cyclone)", &g_cfg.spinArea, 0, 1, kToggle, nullptr,
-     "The game draws spin skills at most x2 their size, however much area of effect you have. On: the effect grows with your full area of effect."},
+    {2, nullptr, "Uncapped spin effect size (Storm Whirl)", &g_cfg.spinArea, 0, 1, kToggle, nullptr,
+     "Visual only, damage is already uncapped. The game draws a spin skill's effect at most x2 its size. On: it grows with your full area of effect (seen with Storm Whirl). Cyclone's rings already show its true reach."},
     {2, "Mana", "Skill mana cost", &g_cfg.manaCost, 0.25f, 1.f, kMult, nullptr, nullptr},
     {2, nullptr, "Mana regeneration", &g_cfg.manaRegen, 1.f, 5.f, kMult, nullptr, nullptr},
     {2, nullptr, "Basic attack mana on hit", &g_cfg.manaOnHit, 1.f, 5.f, kMult, nullptr, nullptr},
@@ -1034,9 +1110,9 @@ const Opt kOpts[] = {
      "Raises both resistance caps, never above 90."},
     // Enemies
     {3, "Monsters", "Monster life", &g_cfg.monLife, 0.25f, 5.f, kMult, nullptr,
-     "Difficulty: below x1 easier, above x1 harder. New monsters only."},
+     "Difficulty: below x1 easier, above x1 harder. A monster changes at the first hit on it."},
     {3, nullptr, "Monster damage", &g_cfg.monDamage, 0.25f, 3.f, kMult, nullptr,
-     "Difficulty: below x1 easier, above x1 harder. New monsters only."},
+     "Difficulty: multiplies every hit monsters land on you. Applies right away."},
     {3, "Bosses", "Bosses never enrage", &g_cfg.noEnrage, 0, 1, kToggle, nullptr, nullptr},
     {3, nullptr, "Boss enrage timer", &g_cfg.enrage, 1.f, 3.f, kMult, nullptr, nullptr},
     {3, nullptr, "Boss attack wind-up", &g_cfg.windUp, 0.7f, 1.5f, kMult, nullptr, "Above x1 = more time to dodge boss attacks."},
@@ -1045,7 +1121,8 @@ const Opt kOpts[] = {
      "Fewer kills to open the boss. Applies from the next rupture."},
     {4, nullptr, "Monster density", &g_cfg.density, 0.5f, 2.f, kMult, nullptr,
      "More or fewer monsters and packs in new ruptures. Above x1.5 can cost frame rate."},
-    {4, nullptr, "Essence orb pickup radius", &g_cfg.orbMagnet, 1.f, 4.f, kMult, nullptr, nullptr},
+    {4, nullptr, "Essence orb pickup radius", &g_cfg.orbMagnet, 1.f, 4.f, kMult, nullptr,
+     "Above x1: an orb this close (x1 = 5 m) flies to you as soon as it lands instead of after 1.6 s. After 3.2 s the game brings every orb to you anyway."},
     {4, nullptr, "Sigil drops", &g_cfg.sigilDrops, 1.f, 5.f, kMult, nullptr, nullptr},
     {4, nullptr, "Sigils don't shatter when you die", &g_cfg.keepSigils, 0, 1, kToggle, nullptr, nullptr},
     {4, nullptr, "Endgame currencies", &g_cfg.currencies, 1.f, 5.f, kMult, nullptr,
@@ -1058,7 +1135,7 @@ const Opt kOpts[] = {
     {4, nullptr, "Atlas points (at least)", &g_cfg.atlasPoints, 0.f, 170.f, kCustom, "%.0f",
      "0 = off. The game gives 1 point per 5 Rupture Levels from 80 to 200, 2 per Lord tier and some per Riven Tier. Your Riven Atlas gets at least this many (the whole tree takes 163). Saved with the league: they stay after you switch it off."},
     {4, nullptr, "Dragonling points (at least)", &g_cfg.dragonPoints, 0.f, 60.f, kCustom, "%.0f",
-     "0 = off. The game gives 1 point per Dragon Rupture cleared (15 in all). Your Dragonling gets at least this many in total. Saved with the hero: they stay after you switch it off."},
+     "0 = off. The game gives 1 point per Dragon Rupture cleared (15 in all). Your Dragonling has at least this many while this is on. Switch it off and the total is the game's again; nodes already taken stay."},
     {4, "Settler Wagon", "Free Settler Wagon refresh", &g_cfg.freeRefresh, 0, 1, kToggle, nullptr, "Every refresh costs 1 gold."},
     {4, nullptr, "Settler Wagon prices", &g_cfg.wagonPrice, 0.1f, 1.f, kMult, nullptr,
      "Lower = cheaper items (the refresh price drops too)."},
@@ -1130,8 +1207,28 @@ void LiveStat(const Opt& o, const Snapshot& s) {
     ImGui::Unindent();
 }
 
+// options whose game rule the New Meta (Patch 127+) removed or moved
+const char* NewMetaNote(const float* v) {
+    if (v == &g_cfg.sigilDrops) return "Since Patch 127 sigils drop only from Strongboxes; this raises that chance.";
+    if (v == &g_cfg.manaCost) return "Gives back part of the mana a skill spends. The full cost is still needed to cast.";
+    if (v == &g_cfg.runeDrops) return "Since Patch 127: rune and socket drops only (jewel chances are gone from the game's rules).";
+    return nullptr;
+}
+
+// Things Patch 127 took out of the game: their rows are not shown.
+bool Removed(const float* v) {
+    // skill cooldowns and channel move speed: skills take their numbers from the game's new core;
+    // Rivenstone chance: the new game never rolls a Guardian's Rivenstone;
+    // atlas deathless clear: from Rupture Level 80 a clear already opens 3 to 5 levels and the game
+    // drops the smaller fast, deathless bonus (+2), so the requirement never changes anything
+    return g_newMeta && (v == &g_cfg.primal || v == &g_cfg.resistPenalty || v == &g_cfg.manaOnHit ||
+                         v == &g_cfg.cooldown || v == &g_cfg.channelMove || v == &g_cfg.rivenstone ||
+                         v == &g_cfg.noDeathless);
+}
+
 void DrawOption(const Opt& o, const Snapshot& s, bool showTab) {
     using i18n::T;
+    if (Removed(o.v)) return;
     ImGui::PushID(o.v);
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
@@ -1144,7 +1241,13 @@ void DrawOption(const Opt& o, const Snapshot& s, bool showTab) {
     if (changed) ImGui::TextColored(ImVec4(1.f, 0.82f, 0.35f, 1), "%s", T(o.label));
     else ImGui::TextUnformatted(T(o.label));
     bool warn = o.v == &g_cfg.density && g_cfg.density > 1.5f;
-    if (o.hint) HelpMarker(T(o.hint), warn);
+    const char* note = g_newMeta ? NewMetaNote(o.v) : nullptr;
+    if ((o.v == &g_cfg.monLife && monsters::Failed()) || (o.v == &g_cfg.monDamage && damage::Failed()) || (o.v == &g_cfg.goldMult && gold::Failed()) || (o.v == &g_cfg.dragonPoints && dragon::Failed()) || (o.v == &g_cfg.orbMagnet && orbs::Failed()))
+        note = "Not working with this game version: the game code it changes was not found.";
+    if (note)
+        HelpMarker(T(note), true);
+    else if (o.hint)
+        HelpMarker(T(o.hint), warn);
     ImGui::TableSetColumnIndex(1);
     ImGui::SetNextItemWidth(-FLT_MIN);
     bool disabled = o.v == &g_cfg.enrage && g_cfg.noEnrage > 0.5f;
@@ -1278,6 +1381,11 @@ void OnDisable() {
     // and, whatever that tick did, every global value goes back now
     tables::RestoreAll();
     tunes::RestoreAll();
+    monsters::Tick(1.f);
+    orbs::Tick(1.f, nullptr);
+    gold::Tick(1.f);
+    dragon::Tick(0);
+    damage::Tick(1.f);
     SaveSettings();
     Log("disabled");
 }
@@ -1411,7 +1519,7 @@ extern "C" __declspec(dllexport) int DmlInit(const DmlHost* host, DmlPlugin* plu
     if (!host->imguiVersion || strcmp(host->imguiVersion, IMGUI_VERSION) != 0) return 0;
     g_host = host;
     LogInit(g_self, L"BrokenOathPlus.log");
-    Log("Broken Oath Plus 0.7.0 starting (build %s %s), loader API %d", __DATE__, __TIME__, host->apiVersion);
+    Log("Broken Oath Plus 0.8.0 starting (build %s %s), loader API %d", __DATE__, __TIME__, host->apiVersion);
     LoadSettings();
     AddTurkish();
     ue::Init();  // the loader found the same structures already: normally instant
@@ -1427,10 +1535,16 @@ extern "C" __declspec(dllexport) int DmlInit(const DmlHost* host, DmlPlugin* plu
     return 1;
 }
 
-BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = module;
         DisableThreadLibraryCalls(module);
+    } else if (reason == DLL_PROCESS_DETACH && !reserved) {
+        damage::Restore();  // unloaded while running: the game must not jump into this DLL
+        gold::Restore();
+        dragon::Restore();
+        monsters::Restore();
+        orbs::Restore();
     }
     return TRUE;
 }

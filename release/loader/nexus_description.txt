@@ -23,7 +23,7 @@ Broken Oath keeps online heroes (ladders, the player market, online leagues) and
 [size=4][b]Installation[/b][/size]
 [list=1]
 [*]Download the main file.
-[*]Extract it into the game folder [i]Broken Oath Playtest[/i].
+[*]Extract it into the game folder: with the Asteroid launcher [i]%LOCALAPPDATA%\Asteroid Games\Broken Oath[/i] (Steam: [i]Broken Oath Playtest[/i]).
      You should end up with [i]BrokenOath\Binaries\Win64\dwmapi.dll[/i].
      (Steam: right-click the game → Manage → Browse local files.)
 [*]Start the game, enter with an [b]offline hero[/b] and press [b]F7[/b].

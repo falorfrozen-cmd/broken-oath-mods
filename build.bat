@@ -25,7 +25,7 @@ cl /nologo /std:c++17 /utf-8 /O2 /MT /EHa /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS
 rem --- Broken Oath Plus: a plugin of the loader (dynamic CRT + version resource) ---
 rc /nologo /fo build\plus\plus.res res\plus.rc || exit /b 1
 cl /nologo /std:c++17 /utf-8 /O2 /MD /EHa /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivendor\imgui ^
-   src\bo_plus.cpp src\bo_tables.cpp src\bo_tunes.cpp src\common.cpp src\ue.cpp src\i18n.cpp %IMGUI% ^
+   src\bo_plus.cpp src\bo_tables.cpp src\bo_tunes.cpp src\bo_monsters.cpp src\bo_damage.cpp src\bo_gold.cpp src\bo_dragon.cpp src\bo_orbs.cpp src\common.cpp src\ue.cpp src\i18n.cpp %IMGUI% ^
    /Fobuild\plus\ /Fdbuild\plus\ /LD /Febuild\plus\BrokenOathPlus.dll ^
    /link /NOLOGO /MAP:build\plus\BrokenOathPlus.map build\plus\plus.res user32.lib || exit /b 1
 

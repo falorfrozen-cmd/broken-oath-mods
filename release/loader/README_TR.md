@@ -17,7 +17,8 @@ kendi değerlerine döner. Hiçbir oyun dosyası değişmez.
 * Geliştirici sekmesi: mod yapanlar için çalışan oyunu canlı inceleyen bir araç.
 
 ## Kurulum
-Arşivi `Broken Oath Playtest` oyun klasörüne çıkar (`BrokenOath\Binaries\Win64\dwmapi.dll`
+Arşivi oyun klasörüne çıkar (Asteroid launcher: `%LOCALAPPDATA%\Asteroid Games\Broken Oath`,
+Steam: `Broken Oath Playtest`) (`BrokenOath\Binaries\Win64\dwmapi.dll`
 oluşmalı). Oyunu başlat, çevrim dışı bir kahramanla gir ve **F7**'ye bas.
 
 ## Mod kurmak

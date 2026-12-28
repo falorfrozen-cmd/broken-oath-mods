@@ -1,14 +1,32 @@
-# Broken Oath Plus 0.7.0
+# Broken Oath Plus 0.8.0
 
-Broken Oath (playtest) **çevrim dışı kahramanları** için 51 seçenek; Mod Loader'ın F7
+Broken Oath (playtest) **çevrim dışı kahramanları** için 44 seçenek; Mod Loader'ın F7
 panelinde tek bir sekmede. **Broken Oath Mod Loader** gerekir.
 
+## 0.8.0'da yenilikler (Patch 127-129)
+
+- Onarıldı: taş düşmesi, sigil düşmesi (haritanın ödül çizelgesindeki sigil payı da), özüt küresi
+  çekim alanı, leech oranı, Dragonling puanı (artık seçenek açıkken geçerli) ve yavaş çekimi kapatma
+  (boss ölünce oyunu artık dondurmuyor).
+- Oyun artık kullanmadığı için kaldırıldı: Rivenstone şansı ve atlasta ölmeden bitirme şartı.
+- Dönen yetenek seçeneği yalnızca görseldir; adı "efekt boyutu sınırı olmasın" oldu.
+- Canavar canı, canavar hasarı ve canavar yoğunluğu yeniden çalışıyor. Canavar canı, hasarı ve altın
+  için mod, seçenek x1 değilken oyunun birer fonksiyonunu bellekte yamalar, sonra geri koyar.
+  Canavarın canı ona ilk vuruşta değişir.
+- Yetenek mana maliyeti, her harcamanın bir kısmını geri verir (kullanmak için tam maliyet gerekir).
+- Can ve mana yenilenmesi, rune ve soket düşmesi ile zanaat altını ve "sigil kırılmasın"
+  yeniden çalışıyor.
+- Eşya düşmesi ve nadirlik her rupture'a ekleniyor.
+- Oyun kaldırdığı için gizlendi: primal unique şansı, bölge direnç cezası, temel saldırıda
+  mana. Oyunun yeni savaş çekirdeği bu sayıları tuttuğu için şunlar da gizlendi: yetenek
+  bekleme süreleri ve kanal yeteneğinde hareket hızı. Sigil artık yalnızca Strongbox'lardan düşüyor.
+
 Sekmeler: **Gelişim** (XP, taş XP, cezalar, sıfırlama, taş şartları), **Ganimet & Zanaat**
-(düşme, nadirlik, primal, pity, taşlar, rune'lar, altın, malzeme, sınırsız Forge
-Potential, rune işleme altını), **Kahraman** (hareket, bekleme süreleri, dönen yeteneklerde sınırsız alan, mana, yenilenme,
+(düşme, nadirlik, pity, taşlar, rune'lar, altın, malzeme, sınırsız Forge
+Potential, rune işleme altını), **Kahraman** (hareket, atılma bekleme süresi, Storm Whirl efektinde boyut sınırı yok, mana, yenilenme,
 enerji kalkanı, leech, dirençler), **Düşmanlar** (canavar can/hasar, boss öfkesi ve
 hazırlık süresi), **Oyun sonu** (rupture ilerlemesi, yoğunluk, özüt küreleri, sigiller,
-endgame para birimleri, Rivenstone şansı ve miktarı, Dragonling ve Atlas puanları, Riven Atlas, Yerleşimci Arabası 1 altın yenileme ve fiyatlar),
+endgame para birimleri, Rivenstone miktarı, Dragonling ve Atlas puanları, Yerleşimci Arabası 1 altın yenileme ve fiyatlar),
 **Efektler** (ekran sarsıntısı, hit-stop, yavaş çekim). Arama kutusu, sekme başına
 sıfırlama, varsayılana dönmek için değere sağ tık.
 
@@ -18,7 +36,8 @@ doldurur; doldurulan eşyalar öyle kalır.
 
 ## Kurulum
 1. Broken Oath Mod Loader'ı kur.
-2. Bu arşivi `Broken Oath Playtest` oyun klasörüne çıkar
+2. Bu arşivi oyun klasörüne çıkar (Asteroid launcher:
+   `%LOCALAPPDATA%\Asteroid Games\Broken Oath`; Steam: `Broken Oath Playtest`)
    (`BrokenOath\Binaries\Win64\Mods\BrokenOathPlus\BrokenOathPlus.dll` oluşmalı).
 3. Oyunda, çevrim dışı bir kahramanla: **F7** → **Modlar** → **Broken Oath Plus** ve
    **Native koda izin ver**'i işaretle.

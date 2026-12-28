@@ -13,6 +13,10 @@
 #include "modloader.h"
 #include "core.h"
 #include "ue.h"
+#ifdef BOMOD_LOCAL_INPUT
+#include <atomic>
+#include "devinput_local.inl"  // local test builds only, not committed
+#endif
 
 namespace dev {
 namespace {
@@ -399,6 +403,9 @@ void Run(const std::string& line) {
     };
 
     if (cmd == "echo") return Out("%s", rest(1).c_str());
+#ifdef BOMOD_LOCAL_INPUT
+    if (cmd == "ui") return Out("  %s", UiCommand(a).c_str());
+#endif
     static const char* known[] = {"wait", "names", "mods", "modreload", "modon", "modtrust", "modset", "modpress", "lang",
                                   "panelinfo", "paneloffset", "snapshot", "exec", "attrs", "setattr", "pos", "tp", "find",
                                   "sig", "callall", "call", "get", "set", "props", "dump"};

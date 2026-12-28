@@ -114,14 +114,18 @@ struct Extra {
     bool ok = false;
     // BOScalingDef
     Field content, magicBase, magicMax, rareBase, rareMax, bigPackMax;
+    Field skillGem, supportGem, bossSupportGem;  // the flat chances the new loot rolls (the curve above is the old one)
     Field lifeBase, dmgBase, gLifeBase, gLifeMax, gLifeGate, gLifePin, magnet, gemChanceScale;
     // BORiftContentBand
     Field bandMonsters, bandPacks;
     int bandSize = 0;
+    // BORiftLayoutBand: the pack table ruptures are built from since Patch 127 (inside BORiftData)
+    Field layMaxML, layMonsters, layPacks;
+    int laySize = 0;
     // BOWagonPrices / BOSigilsDef (inside BORiftData)
     Field wGBase, wGPerML, wCurio;
     std::vector<Field> wItems;
-    Field sBand, sGuardian, sPerSlot, sRare, sStrongbox, sShatter;
+    Field sGuardian, sPerSlot, sRare, sStrongbox, sShatter, sStock, sMaxDanger, sPrice;
     // v0.6 - BOScalingDef
     Field manaRegen, lifeRegen, esDelay, esPct, leech, resCap, resHard, resPerAct, resMax, resPerStep;
     Field manaCostAt, primal[5], dryPity, notablePity, enrFrom, enrRift, enrGate, enrPin, wuMl1, wuMl80, wuFloor;
@@ -154,8 +158,14 @@ void ResolveExtra() {
     x.gLifeGate = Path(sc, "Rift.GuardianLife.Gate"), x.gLifePin = Path(sc, "Rift.GuardianLife.Pinnacle");
     x.magnet = Path(sc, "Rift.EssenceOrbs.Magnet");
     x.gemChanceScale = Path(sc, "Loot.GemChanceScale");
+    x.skillGem = Path(sc, "Gem.SkillGemChance"), x.supportGem = Path(sc, "SupportGemChance");
+    x.bossSupportGem = Path(sc, "BossDrop.SupportGemChance");
     if (band) {
         x.bandMonsters = Path(band, "Monsters"), x.bandPacks = Path(band, "Packs"), x.bandSize = ue::StructSize(band);
+    }
+    if (void* lay = S("BORiftLayoutBand")) {
+        x.layMaxML = Path(lay, "MaxML"), x.layMonsters = Path(lay, "Monsters"), x.layPacks = Path(lay, "Packs");
+        x.laySize = ue::StructSize(lay);
     }
     if (wp) {
         x.wGBase = Path(wp, "GBase"), x.wGPerML = Path(wp, "GPerML"), x.wCurio = Path(wp, "Curio");
@@ -163,7 +173,8 @@ void ResolveExtra() {
             if (Field f = Path(wp, n)) x.wItems.push_back(f);
     }
     if (sg) {
-        x.sBand = Path(sg, "BandOneDownsideScale");
+        x.sStock = Path(sg, "Drops.GemwrightStock"), x.sMaxDanger = Path(sg, "Drops.GemwrightMaxDanger");
+        x.sPrice = Path(sg, "Drops.PriceFactor");
         x.sGuardian = Path(sg, "Drops.Guardian"), x.sPerSlot = Path(sg, "Drops.GuardianPerSlotted");
         x.sRare = Path(sg, "Drops.Rare"), x.sStrongbox = Path(sg, "Drops.Strongbox");
         x.sShatter = Path(sg, "Flags.bShatterOnDeath");
@@ -300,6 +311,7 @@ struct Located {
     std::vector<uint8_t*> progress;
     uint8_t* wagon = nullptr;   // BOWagonPrices in BORiftData
     uint8_t* sigils = nullptr;  // BOSigilsDef in BORiftData
+    uint8_t* layout = nullptr;  // TArray<BORiftLayoutBand> in BORiftData (not a reflected property)
     uint8_t* atlas = nullptr;   // BORivenAtlasDef in BORiftData
     uint8_t* runes = nullptr;   // BORuneRules in BOItemDatabase
     int runesIdx = -2;
@@ -320,6 +332,11 @@ bool OwnersAlive() {
 
 // value of a numeric field as the game had it (original if we changed it)
 float OrigNum(uint8_t* p, bool isInt);
+struct Arr {
+    uint8_t* data;
+    int32_t num, max;
+};
+
 bool NumAt(uint8_t* b, const Field& f, float want) {
     if (!f) return false;
     int32_t raw = 0;
@@ -342,7 +359,7 @@ bool FloatAt(uint8_t* b, const Field& f, float want) {
 void ScanRiftData() {
     if (!g_at.riftData || g_at.scannedIdx == g_at.riftDataIdx) return;
     g_at.scannedIdx = g_at.riftDataIdx;
-    g_at.wagon = g_at.sigils = nullptr;
+    g_at.wagon = g_at.sigils = g_at.layout = nullptr;
     uint8_t* b = static_cast<uint8_t*>(g_at.riftData);
     int size = ue::StructSize(ue::ClassOf(g_at.riftData));
     for (int o = 0x30; o + 0x60 <= size; o += 4) {
@@ -351,10 +368,28 @@ void ScanRiftData() {
             g_at.wagon = p;
             Log("tables: wagon prices at BORiftData+0x%X", o);
         }
-        if (!g_at.sigils && FloatAt(p, g_x.sBand, 0.5f) && FloatAt(p, g_x.sGuardian, 0.3f) &&
-            FloatAt(p, g_x.sPerSlot, 0.06f) && FloatAt(p, g_x.sRare, 0.012f) && FloatAt(p, g_x.sStrongbox, 0.2f)) {
+        if (!g_at.sigils && FloatAt(p, g_x.sStrongbox, 0.2f) && NumAt(p, g_x.sStock, 2.f) &&
+            NumAt(p, g_x.sMaxDanger, 2.f) && FloatAt(p, g_x.sPrice, 1.2f)) {
             g_at.sigils = p;
             Log("tables: sigil rules at BORiftData+0x%X", o);
+        }
+    }
+    // the pack bands: three rows, rising MaxML, the last one open (999)
+    for (int o = 0x30; g_x.laySize > 0 && o + 16 <= size; o += 8) {
+        Arr a{};
+        if (!Read(b + o, a) || a.num != 3 || !LooksLikePtr(a.data)) continue;
+        int32_t last = 0, ml = 0, mon = 0, packs = 0;
+        bool ok = true;
+        for (int i = 0; ok && i < 3; ++i) {
+            uint8_t* e = a.data + (size_t)i * g_x.laySize;
+            ok = Read(e + g_x.layMaxML.off, ml) && Read(e + g_x.layMonsters.off, mon) && Read(e + g_x.layPacks.off, packs) &&
+                 ml > last && mon >= 20 && mon <= 2000 && packs >= 5 && packs <= 400 && packs < mon;
+            last = ml;
+        }
+        if (ok && last == 999) {
+            g_at.layout = b + o;
+            Log("tables: rupture pack bands at BORiftData+0x%X", o);
+            break;
         }
     }
 }
@@ -376,7 +411,7 @@ void LocateProgress() {
     if (g_at.riftData && !ue::IsLive(g_at.riftData, g_at.riftDataIdx)) RestoreAll();
     g_at.riftData = LiveInstance("BORiftData");
     g_at.scannedIdx = -2;  // a new BORiftData: scan it again
-    g_at.wagon = g_at.sigils = nullptr;
+    g_at.wagon = g_at.sigils = g_at.layout = nullptr;
     if (!g_at.riftData) return;
     g_at.riftDataIdx = ue::IndexOf(g_at.riftData);
     ResolveExtra();
@@ -446,10 +481,6 @@ bool Locate() {
     return g_at.scaling && !g_at.feel.empty();
 }
 
-struct Arr {
-    uint8_t* data;
-    int32_t num, max;
-};
 
 template <class F>
 void ForEachIn(uint8_t* arrAddr, int elemSize, F f) {
@@ -545,8 +576,11 @@ void LocateRunes() {
     int size = ue::StructSize(ue::ClassOf(g_at.itemDb));
     for (int o = 0x30; o + 0x160 <= size; o += 4) {
         uint8_t* p = b + o;
-        if (NumAt(p, g_x.rSockFromML, 30.f) && NumAt(p, g_x.rSock, 0.45f) && NumAt(p, g_x.rJewFromML, 16.f) &&
-            NumAt(p, g_x.rJew, 0.2f) && NumAt(p, g_x.rJewWeapon, 0.4f)) {
+        Arr drop{};
+        float first = 0.f;
+        if ((NumAt(p, g_x.rSockFromML, 15.f) || NumAt(p, g_x.rSockFromML, 30.f)) && NumAt(p, g_x.rSock, 0.45f) && g_x.rDrop &&
+            Read(p + g_x.rDrop.off, drop) && drop.num >= 3 && drop.num <= 8 && LooksLikePtr(drop.data) && Read(drop.data, first) &&
+            std::fabs(OrigF(reinterpret_cast<float*>(drop.data)) - 0.001575f) < 0.00001f) {
             g_at.runes = p;
             Log("tables: rune rules at BOItemDatabase+0x%X", o);
             break;
@@ -594,7 +628,7 @@ void LocateSkills() {
 }
 
 // The riven atlas rules (riven_atlas.json) are a global in the game's .data section:
-// OpensAtBestML 78, FirstLevel 80, RivenBand 8, StepFastSeconds 300, StepFast 2.
+// OpensAtBestML 79 (78 before Patch 129), FirstLevel 80, RivenBand 8, StepFastSeconds 300, StepFast 2.
 void LocateAtlas() {
     static bool tried = false;
     if (tried || g_at.atlas || !g_x.aOpens || !g_x.aFastSec) return;
@@ -608,7 +642,7 @@ void LocateAtlas() {
         size_t n = sec[i].Misc.VirtualSize;
         for (size_t o = 0; o + 0x40 <= n; o += 4) {
             uint8_t* p = b + o;
-            if (NumAt(p, g_x.aOpens, 78.f) && NumAt(p, g_x.aFirst, 80.f) && NumAt(p, g_x.aBand, 8.f) &&
+            if ((NumAt(p, g_x.aOpens, 79.f) || NumAt(p, g_x.aOpens, 78.f)) && NumAt(p, g_x.aFirst, 80.f) && NumAt(p, g_x.aBand, 8.f) &&
                 NumAt(p, g_x.aFastSec, 300.f) && NumAt(p, g_x.aFast, 2.f)) {
                 g_at.atlas = p;
                 Log("tables: riven atlas rules at .data+0x%zX", o);
@@ -619,8 +653,100 @@ void LocateAtlas() {
     Log("tables: riven atlas rules not found");
 }
 
+// The map prize chart (reward_clock.json) is where most sigils come from now. It is a global array in
+// .data, one 56-byte band per rupture level: int FromRL at +0, then the shares rare item / Sigil /
+// Rune / Ember as doubles from +8 (they add up to 1). A higher sigil share is taken out of rare items.
+struct PrizeBand { int32_t fromRl, maps; double rare, sigil, rune, ember, door; int32_t bundle, pad; };
+static_assert(sizeof(PrizeBand) == 56, "band layout");
+void ScalePrizeSigils(float factor) {
+    static PrizeBand* bands = nullptr;
+    static double rare0[64], sigil0[64];
+    static int count = 0;
+    static bool tried = false;
+    if (!tried && factor != 1.f) {
+        tried = true;
+        auto* mod = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+        auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(mod + reinterpret_cast<IMAGE_DOS_HEADER*>(mod)->e_lfanew);
+        auto* sec = IMAGE_FIRST_SECTION(nt);
+        for (int i = 0; i < nt->FileHeader.NumberOfSections && !bands; ++i) {
+            if (strncmp(reinterpret_cast<const char*>(sec[i].Name), ".data", 8) != 0) continue;
+            uint8_t* b = mod + sec[i].VirtualAddress;
+            for (size_t o = 0; o + 16 <= sec[i].Misc.VirtualSize && !bands; o += 8) {
+                auto* data = *reinterpret_cast<PrizeBand**>(b + o);
+                int num = *reinterpret_cast<int32_t*>(b + o + 8), max = *reinterpret_cast<int32_t*>(b + o + 12);
+                if (num < 4 || num > 64 || max < num || max > 128 || reinterpret_cast<uintptr_t>(data) < 0x10000 || (reinterpret_cast<uintptr_t>(data) & 7)) continue;
+                PrizeBand got[64];
+                if (!SafeRead(data, got, sizeof(PrizeBand) * num) || got[0].fromRl != 1) continue;
+                bool ok = true, anySigil = false;
+                for (int k = 0; k < num && ok; ++k) {
+                    const PrizeBand& r = got[k];
+                    double sum = r.rare + r.sigil + r.rune + r.ember;
+                    ok = r.rare > 0.0 && r.sigil >= 0.0 && r.rune >= 0.0 && r.ember >= 0.0 && sum > 0.99 && sum < 1.01 &&
+                         r.door > 0.0 && r.door <= 1.0 && (k == 0 || r.fromRl > got[k - 1].fromRl);
+                    anySigil |= r.sigil > 0.0;
+                }
+                if (!ok || !anySigil) continue;
+                bands = data, count = num;
+                for (int k = 0; k < num; ++k) rare0[k] = got[k].rare, sigil0[k] = got[k].sigil;
+                Log("tables: map prize chart at .data+0x%zX (%d bands)", o, num);
+            }
+        }
+        if (!bands) Log("tables: map prize chart not found");
+    }
+    for (int k = 0; k < count; ++k) {
+        double both = rare0[k] + sigil0[k], want = sigil0[k] * factor;
+        if (want > both) want = both;
+        bands[k].sigil = want, bands[k].rare = both - want;
+    }
+}
+
+// Leech under the new rules (resources.json) is "a share of your pool per second of skill use, times
+// the skill's LeechShare": there is no LeechRatePct any more. The skills are a global map in .data,
+// 48-byte records: FString id at +0, double Seconds at +16, double LeechShare at +24.
+struct SkillCost { const wchar_t* id; int32_t num, max; double seconds, share, hold, pad; };
+static_assert(sizeof(SkillCost) == 48, "skill cost layout");
+void ScaleSkillLeech(float factor) {
+    static SkillCost* rows = nullptr;
+    static double share0[512];
+    static int count = 0;
+    static bool tried = false;
+    if (!tried && factor != 1.f) {
+        tried = true;
+        auto* mod = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+        auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(mod + reinterpret_cast<IMAGE_DOS_HEADER*>(mod)->e_lfanew);
+        auto* sec = IMAGE_FIRST_SECTION(nt);
+        static SkillCost got[512];
+        for (int i = 0; i < nt->FileHeader.NumberOfSections && !rows; ++i) {
+            if (strncmp(reinterpret_cast<const char*>(sec[i].Name), ".data", 8) != 0) continue;
+            uint8_t* b = mod + sec[i].VirtualAddress;
+            for (size_t o = 0; o + 16 <= sec[i].Misc.VirtualSize && !rows; o += 8) {
+                auto* data = *reinterpret_cast<SkillCost**>(b + o);
+                int num = *reinterpret_cast<int32_t*>(b + o + 8), max = *reinterpret_cast<int32_t*>(b + o + 12);
+                if (num < 60 || num > 512 || max < num || max > 1024 || reinterpret_cast<uintptr_t>(data) < 0x10000 || (reinterpret_cast<uintptr_t>(data) & 7)) continue;
+                if (!SafeRead(data, got, sizeof(SkillCost) * num)) continue;
+                bool ok = true;
+                int full = 0, none = 0;
+                for (int k = 0; k < num && ok; ++k) {
+                    const SkillCost& r = got[k];
+                    ok = reinterpret_cast<uintptr_t>(r.id) > 0x10000 && r.num > 2 && r.num < 64 && r.max >= r.num && r.max < 128 &&
+                         r.seconds >= 0.0 && r.seconds < 60.0 && r.share >= 0.0 && r.share <= 10.0;
+                    full += r.share == 1.0, none += r.share == 0.0;
+                }
+                if (!ok || full < num / 4 || none < 5) continue;
+                rows = data, count = num;
+                for (int k = 0; k < num; ++k) share0[k] = got[k].share;
+                Log("tables: skill leech shares at .data+0x%zX (%d skills)", o, num);
+            }
+        }
+        if (!rows) Log("tables: skill leech shares not found");
+    }
+    for (int k = 0; k < count; ++k) rows[k].share = share0[k] * factor;
+}
+
 void ApplyV6(const Factors& f) {
     LocateAtlas();
+    ScalePrizeSigils(Clampf(f.sigilDrops, 1.f, 5.f));
+    ScaleSkillLeech(f.leech < 1.f ? 1.f : f.leech);
     uint8_t* sc = g_at.scaling;
     // regeneration, energy shield, leech
     ScaleField(sc, g_x.manaRegen, f.manaRegen);
@@ -714,6 +840,11 @@ void ApplyExtra(const Factors& f) {
             ScaleField(e, g_x.bandMonsters, d);
             ScaleField(e, g_x.bandPacks, d);
         });
+    if (g_at.layout)
+        ForEachIn(g_at.layout, g_x.laySize, [&](uint8_t* e) {
+            ScaleField(e, g_x.layMonsters, d);
+            ScaleField(e, g_x.layPacks, d);
+        });
     for (const Field* fl : {&g_x.magicBase, &g_x.magicMax, &g_x.rareBase, &g_x.rareMax}) ScaleField(sc, *fl, d);
     ScaleField(sc, g_x.bigPackMax, d, 20.f);
     // Monster life and damage (base of the level curves; K/P untouched) and guardian life
@@ -723,6 +854,7 @@ void ApplyExtra(const Factors& f) {
     // Essence orb pickup radius
     ScaleField(sc, g_x.magnet, f.orbMagnet);
     // Gem drops: the level curve only (like ItemChanceScale)
+    for (const Field* fl : {&g_x.skillGem, &g_x.supportGem, &g_x.bossSupportGem}) ScaleChance(sc, *fl, f.gemDrops);
     if (g_x.gemChanceScale) ScaleCurve(sc + g_x.gemChanceScale.off, f.gemDrops, false);
     // Settler Wagon item prices (not the gold base, which also sizes world-event gold)
     if (g_at.wagon) {
@@ -801,7 +933,7 @@ void Apply(const Factors& f) {
         SetF(cd, want < 0.5f ? (OrigF(cd) < 0.5f ? OrigF(cd) : 0.5f) : want);
         for (int off : {g_o.bossKillSlowMo, g_o.lootSlowMo}) {
             float* v = reinterpret_cast<float*>(fd + off);
-            SetF(v, f.noSlowMo ? 0.f : OrigF(v));
+            SetF(v, f.noSlowMo ? 1.f : OrigF(v));  // a time scale: 1 is normal speed, 0 freezes the world
         }
     }
 }
@@ -809,6 +941,8 @@ void Apply(const Factors& f) {
 }  // namespace
 
 void RestoreAll() {
+    ScalePrizeSigils(1.f);
+    ScaleSkillLeech(1.f);
     if (!OwnersAlive()) {
         if (!g_origF.empty() || !g_origB.empty() || !g_origI.empty())
             Log("tables: a table owner is gone - %zu remembered values dropped", g_origF.size() + g_origB.size() + g_origI.size());
@@ -835,6 +969,14 @@ void Tick(const Factors& f, bool on) {
     }
     if (!ResolveOffsets() || !Locate()) return;
     Apply(f);
+}
+
+bool Ready() { return g_o.ok && g_at.scaling; }
+
+bool HasLootCurves() {
+    if (!g_o.ok || !g_at.scaling) return false;
+    Arr a{};
+    return Read(g_at.scaling + g_o.loot + g_o.itemChanceScale, a) && a.num > 0 && a.num <= 4096 && LooksLikePtr(a.data);
 }
 
 std::string Status() {

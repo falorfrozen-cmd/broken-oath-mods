@@ -1,6 +1,18 @@
 [center][size=6][b]Broken Oath Plus[/b][/size]
-[size=3]51 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
+[size=3]44 options for offline heroes — progress, loot, crafting, combat, bosses and ruptures in one in-game panel[/size]
 [size=3][color=#ff9900][b]Requires the [url=https://www.nexusmods.com/brokenoath/mods/1]Broken Oath Mod Loader[/url][/b][/color][/size][/center]
+
+[size=4][b]New in 0.8.0 (Patch 127-129)[/b][/size]
+[list]
+[*]Fixed: gem drops, sigil drops, essence orb pickup radius, leech rate, Dragonling points and no slow motion
+[*]Removed, because the game no longer uses them: Rivenstone chance, Riven Atlas without deathless
+[*]Monster life, damage and density work again (life, damage and gold each patch one game function in memory while the option is not x1)
+[*]Skill mana cost now gives back part of every spend
+[*]Hidden because the game's new combat core holds these numbers: skill cooldowns, move speed while channelling
+[*]Life and mana regeneration, rune and socket options and "sigils don't shatter" work again
+[*]Item drops and rarity are added to each rupture
+[*]Hidden because the game removed them: primal unique chance, area resistance penalty, basic attack mana on hit
+[/list]
 
 [size=4][b]What is it?[/b][/size]
 Broken Oath Plus adds a tab to the Mod Loader's F7 panel. Everything is changed with sliders and checkboxes [b]while you play[/b], and every value goes back to the game's own the moment you switch an option or the mod off.
@@ -18,10 +30,10 @@ The mod works [b]only for offline heroes[/b] (solo or offline co-op). With an on
 
 [size=4][b]Loot & Craft[/b][/size]
 [list]
-[*]Item drops and item rarity
-[*]Primal unique chance, shorter pity timers
-[*]Gem drops, rune / jewel / socket drops
-[*]Gold (bigger gold piles — the game's own wallet check stays happy)
+[*]Item drops and item rarity (on Patch 127+ they are added to each rupture like a sigil's Item Quantity / Rarity)
+[*]Shorter pity timers
+[*]Gem drops, rune / socket drops
+[*]Gold you pick up (the game counts it itself, so its own wallet check stays happy)
 [*]Crafting materials
 [*][b]Unlimited Forge Potential[/b] — keep crafting on any item
 [*]Cheaper rune crafting
@@ -29,12 +41,12 @@ The mod works [b]only for offline heroes[/b] (solo or offline co-op). With an on
 
 [size=4][b]Hero[/b][/size]
 [list]
-[*]Movement speed (slows and dashes still work), move speed while channelling
-[*]Dodge cooldown, skill cooldowns
-[*][b]Uncapped spin skill area[/b] — Cyclone and Storm Whirl grow with your full area of effect (the game stops drawing them at x2)
-[*]Skill mana cost, mana regeneration, mana on hit
+[*]Movement speed (slows and dashes still work)
+[*]Dodge cooldown
+[*][b]Uncapped spin effect size[/b] (visual only) — the Storm Whirl effect grows with your full area of effect (the game stops drawing it at x2)
+[*]Skill mana cost, mana regeneration
 [*]Life regeneration, energy shield recharge, leech rate
-[*]Smaller area resistance penalty, higher resistance caps (never above 90)
+[*]Higher resistance caps (never above 90)
 [/list]
 
 [size=4][b]Enemies[/b][/size]
@@ -50,9 +62,8 @@ The mod works [b]only for offline heroes[/b] (solo or offline co-op). With an on
 [*]Essence orb pickup radius
 [*]Sigil drops, sigils don't shatter when you die
 [*]Endgame currencies (Core and Robo sigils, Pinnacle fragments, red shards, sigil pouch)
-[*][b]Rivenstone chance[/b] (up to every Guardian from Rupture Level 120) and [b]Rivenstone amount[/b]
+[*][b]Rivenstone amount[/b]
 [*][b]Dragonling points[/b] and [b]Atlas points[/b] — give them at least as many points as you like
-[*]Riven Atlas: no deathless clear needed
 [*][b]Settler Wagon refresh for 1 gold[/b], cheaper Settler Wagon prices
 [/list]
 
@@ -66,21 +77,21 @@ The panel has six tabs, a search box, per-tab reset and highlights every option 
 [size=4][b]Installation[/b][/size]
 [list=1]
 [*]Install the [url=https://www.nexusmods.com/brokenoath/mods/1]Broken Oath Mod Loader[/url] first.
-[*]Download this mod and extract it into the game folder [i]Broken Oath Playtest[/i].
+[*]Download this mod and extract it into the game folder: with the Asteroid launcher [i]%LOCALAPPDATA%\Asteroid Games\Broken Oath[/i] (Steam: [i]Broken Oath Playtest[/i]).
      You should end up with [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus\BrokenOathPlus.dll[/i].
 [*]In game, with an offline hero, press [b]F7[/b] → [b]Mods[/b] → tick [b]Broken Oath Plus[/b] and [b]Allow native code[/b].
 [/list]
 
 [size=4][b]Uninstall[/b][/size]
 Switch it off in the Mods tab, then delete [i]BrokenOath\Binaries\Win64\Mods\BrokenOathPlus[/i].
-Note: [b]Unlimited Forge Potential[/b] refills the items themselves, and [b]Dragonling / Atlas points[/b] are saved with your hero and league, so they stay after you uninstall.
+Note: [b]Unlimited Forge Potential[/b] refills the items themselves, and [b]Atlas points[/b] are saved with your hero and league, so they stay after you uninstall.
 
 [size=4][b]Good to know[/b][/size]
 [list]
 [*]Broken Oath is still a [b]playtest[/b]. After a game update an option may stay idle until the mod is updated; it never applies a value it cannot verify.
 [*]Loot and rule changes reach new drops; some (rupture progress, density) apply from the next rupture.
 [*]If you use big multipliers, consider switching off [i]Settings → Share play data online[/i] in the game.
-[*]Every file was scanned on VirusTotal: 0 detections.
+[*]BrokenOathPlus.dll (0.8.0) on VirusTotal: [url=https://www.virustotal.com/gui/file/e34ad3170316d7eed106ce9080bd7c045db27ee24a3354dd583e6f4386e8163b]0 detections[/url].
 [*]Made with AI assistance. MIT License. Uses Dear ImGui (MIT license).
 [/list]
 

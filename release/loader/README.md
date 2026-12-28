@@ -16,7 +16,8 @@ every mod is switched off and the game gets its own values back. No game file is
 * Developer tab: a live inspector of the running game for mod makers.
 
 ## Install
-Extract the archive into the game folder `Broken Oath Playtest` (so that
+Extract the archive into the game folder (Asteroid launcher:
+`%LOCALAPPDATA%\Asteroid Games\Broken Oath`; Steam: `Broken Oath Playtest`), so that
 `BrokenOath\Binaries\Win64\dwmapi.dll` exists). Start the game, enter with an offline
 hero and press **F7**.
 

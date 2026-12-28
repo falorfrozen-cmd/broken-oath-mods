@@ -203,7 +203,96 @@ Tuned g_spinCap;
 int g_spinState = 0;
 std::string g_spinStatus = "not searched";
 
+// --- Item quantity / rarity of a run ----------------------------------------------------
+// Since the New Meta (Patch 127) the level curves the drops used to read are gone; a rupture's
+// drops add its modifiers (BORiftModifiers: ItemQuantityPct +0, ItemRarityPct +4, the numbers
+// sigils raise) to the hero's own. The director keeps that struct in a non-reflected member; its
+// offset is read from the drop code: around the "BOLootSimRarity=" switch it multiplies
+// [director + Q] and [director + Q + 4].
+int g_runOff = 0;  // 0 not searched, > 0 offset of the modifiers in the director, -1 not found
+
+int FindRunModsOffset() {
+    Section text, rdata;
+    if (!FindSection(".text", text) || !FindSection(".rdata", rdata)) return -1;
+    std::wstring lit(L"BOLootSimRarity=");
+    uint8_t* str = FindBytes(rdata, lit.c_str(), (lit.size() + 1) * sizeof(wchar_t));
+    if (!str) return -1;
+    int found = -1;
+    for (size_t i = 0x200; i + 0x200 < text.size; ++i) {
+        uint8_t* c = text.base + i;
+        if (c[0] != 0x48 || c[1] != 0x8D || (c[2] & 0xC7) != 0x05 || LeaTarget(c) != str) continue;
+        // mulss xmm, dword [r13 + disp32] = F3 41 0F 59 (mod 10, rm 101) disp32
+        std::vector<int32_t> disps;
+        for (uint8_t* m = c - 0x180; m < c + 0x100; ++m)
+            if (m[0] == 0xF3 && m[1] == 0x41 && m[2] == 0x0F && m[3] == 0x59 && (m[4] & 0xC7) == 0x85) {
+                int32_t d;
+                memcpy(&d, m + 5, 4);
+                disps.push_back(d);
+            }
+        for (int32_t q : disps)
+            for (int32_t r : disps)
+                if (r == q + 4 && q > 0x100 && q < 0x4000) {
+                    if (found > 0 && found != q) return -1;
+                    found = q;
+                }
+    }
+    return found;
+}
+
+struct Added {  // a float the game sets and the mod adds a bonus to
+    float* at = nullptr;
+    float base = 0.f, written = 0.f;
+    bool have = false;
+    void Apply(float bonus, bool newRun) {
+        float cur;
+        if (!at || !Read(at, cur)) return;
+        if (!have)
+            base = cur;
+        else if (cur != written)  // a new run resets it; inside a run the game adds to it
+            base = (!newRun && cur > written) ? base + (cur - written) : cur;
+        have = true;
+        float want = base + bonus;
+        if (cur != want) SafeWrite(at, &want, sizeof(float));
+        written = want;
+    }
+    void Restore() {
+        float cur;
+        if (at && have && Read(at, cur) && cur == written) SafeWrite(at, &base, sizeof(float));
+        have = false;
+    }
+};
+Added g_qty, g_rar;
+void* g_runDirector = nullptr;
+unsigned g_runKey = 0;
+
 }  // namespace
+
+bool TickRunLoot(void* director, unsigned run, float quantityMult, float rarityMult) {
+    float q = (quantityMult > 1.0001f ? quantityMult - 1.f : 0.f) * 100.f;
+    float r = (rarityMult > 1.0001f ? rarityMult - 1.f : 0.f) * 100.f;
+    if (g_runOff == 0) {
+        if (q <= 0.f && r <= 0.f) return false;
+        g_runOff = FindRunModsOffset();
+        Log("tunes: run item quantity/rarity %s (director+0x%X)", g_runOff > 0 ? "found" : "not found",
+            g_runOff > 0 ? g_runOff : 0);
+    }
+    if (g_runOff <= 0) return false;
+    if (director != g_runDirector) {  // another zone: the old one is gone, nothing to give back
+        g_runDirector = director;
+        g_qty.have = g_rar.have = false;
+    }
+    if (!director) return true;
+    uint8_t* mods = static_cast<uint8_t*>(director) + g_runOff;
+    g_qty.at = reinterpret_cast<float*>(mods);
+    g_rar.at = reinterpret_cast<float*>(mods + 4);
+    bool newRun = run != g_runKey;
+    g_runKey = run;
+    if (q <= 0.f) g_qty.Restore();
+    else g_qty.Apply(q, newRun);
+    if (r <= 0.f) g_rar.Restore();
+    else g_rar.Apply(r, newRun);
+    return true;
+}
 
 void Tick(bool freeRefresh) {
     if (g_state == 0) {
@@ -282,6 +371,8 @@ void TickSpin(bool uncapped) {
 }
 
 void RestoreAll() {
+    g_qty.Restore();
+    g_rar.Restore();
     Tick(false);
     TickRivenstone(1.f);
     TickSpin(false);

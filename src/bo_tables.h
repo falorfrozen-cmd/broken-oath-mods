@@ -54,6 +54,8 @@ struct Factors {
 // Applies the factors (on = true) or restores every original value (on = false).
 void Tick(const Factors& f, bool on);
 void RestoreAll();
-std::string Status();  // short text for the panel / dev command
+std::string Status();
+bool Ready();          // the rule tables are located
+bool HasLootCurves();  // before the New Meta (Patch 127) drops read level curves  // short text for the panel / dev command
 
 }  // namespace tables

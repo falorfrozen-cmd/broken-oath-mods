@@ -8,3 +8,4 @@ dist/
 *.lib
 release/screens/*.png
 __pycache__/
+src/devinput_local.inl
